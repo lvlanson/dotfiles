@@ -1,0 +1,439 @@
+vim.opt.number = true -- enabling line numbers
+vim.opt.relativenumber = true -- enabling relative line numbers
+vim.opt.undofile = true -- enabling saving history to undo after file close
+vim.opt.splitbelow = true -- changes the vertical split to appear below
+vim.opt.splitright = true -- changes the horizontal split to appear right
+vim.g.mapleader = " " -- leader key is the one we choose for custom commands
+-- changing it from "\" to " "
+vim.opt.expandtab = true -- expands a tab to be a set number of spaces
+vim.opt.tabstop = 4 -- a tab \t will be displayed 4 spaces wide
+vim.opt.shiftwidth = 0 -- a tab will not be filled with spaces,
+-- instead it is a real tab
+local lazypath = vim.fn.stdpath("data") .. "/lazy/lazy.nvim" -- returns the path for neovims data directory
+-- and concatenates it via ".." with "/lazy/lazy.nvim"
+if not vim.loop.fs_stat(lazypath) then -- vim.loop.fs_stat checks if the given path exists
+	vim.fn.system({ -- vim.fn.system runs the argument as cmd
+		"git",
+		"clone",
+		"--filter=blob:none",
+		"https://github.com/folke/lazy.nvim.git",
+		"--branch=stable",
+		lazypath,
+	})
+end
+vim.opt.rtp:prepend(lazypath) -- vim.opt.rtp sets up the runtime path
+-- this will be loaded on startup
+
+--[[
+-- Since we make sure that lazy.nvim is being cloned from git
+-- in the corresponding folder, we can be sure, that the lazy
+-- module is correctly setup, such that we can load it with
+-- the 'require' primitive
+--]]
+require("lazy").setup({ -- require() loads a module with loading "lazy"
+	-- setup is the configuration entry point, where
+	-- we load our modules
+	-- init.lua:
+	{
+		"nvim-telescope/telescope.nvim",
+		tag = "0.1.8",
+		dependencies = {
+			"nvim-lua/plenary.nvim",
+			{ "nvim-telescope/telescope-fzf-native.nvim", build = "make" },
+		},
+		config = function()
+			local builtin = require("telescope.builtin")
+			vim.keymap.set("n", "<leader>ff", builtin.find_files, { desc = "Telescope find files" })
+			vim.keymap.set("n", "<leader>fg", builtin.live_grep, { desc = "Telescope live grep" })
+			vim.keymap.set("n", "<leader>fb", builtin.buffers, { desc = "Telescope buffers" })
+			vim.keymap.set("n", "<leader>fh", builtin.help_tags, { desc = "Telescope help tags" })
+			vim.keymap.set("n", "<leader>fo", builtin.oldfiles, { desc = "Telescope find old files" })
+		end,
+	},
+	{
+		"https://github.com/stevearc/oil.nvim", -- file browser
+		config = function()
+			require("oil").setup()
+		end,
+		keys = {
+			{ "-", "<Cmd>Oil<CR>", desc = "Browse files from here" }, -- Activate with -
+		},
+	},
+	{
+		"https://github.com/windwp/nvim-autopairs", -- auto brackets/braces/quotation marks
+		event = "InsertEnter",
+		config = function()
+			require("nvim-autopairs").setup()
+		end,
+	},
+	{
+		"https://github.com/numToStr/Comment.nvim", -- toggle comments with g,c in vis mode
+		event = "VeryLazy", -- or visual blocks with ctrl + v
+		config = function()
+			require("Comment").setup()
+		end,
+	},
+	{
+		"https://github.com/tpope/vim-sleuth", -- automatic indent according to language
+		event = { "BufReadPost", "BufNewFile" },
+	},
+	{
+		"VonHeikemen/lsp-zero.nvim",
+		dependencies = {
+			"williamboman/mason.nvim",
+			"williamboman/mason-lspconfig.nvim",
+			"neovim/nvim-lspconfig",
+			"hrsh7th/cmp-nvim-lsp",
+			"hrsh7th/nvim-cmp",
+			"L3MON4D3/LuaSnip",
+		},
+		config = function()
+			local lsp_zero = require("lsp-zero")
+
+			lsp_zero.extend_cmp()
+
+			local cmp = require("cmp")
+			cmp.setup({
+				snippet = {
+					expand = function(args)
+						require("luasnip").lsp_expand(args.body)
+					end,
+				},
+				mapping = cmp.mapping.preset.insert({
+					["<CR>"] = cmp.mapping.confirm({ select = true }),
+					["<C-Space>"] = cmp.mapping.complete(),
+				}),
+				sources = cmp.config.sources({
+					{ name = "nvim_lsp" },
+					{ name = "luasnip" },
+				}),
+			})
+
+			lsp_zero.on_attach(function(client, bufnr)
+				lsp_zero.default_keymaps({ buffer = bufnr })
+			end)
+
+			require("mason").setup()
+			require("mason-lspconfig").setup({
+				ensure_installed = {
+					-- See https://github.com/neovim/nvim-lspconfig/blob/master/doc/server_configurations.md
+					"gopls", -- Go
+					"pyright", -- Python
+					"rust_analyzer", -- Rust
+					"ts_ls", -- Javascript/Typescript
+					"lua_ls",
+				},
+				handlers = {
+					lsp_zero.default_setup,
+				},
+			})
+		end,
+	},
+	{
+		"nvim-treesitter/nvim-treesitter", -- better syntax highlighting
+		branch = "master",
+		lazy = false,
+		build = ":TSUpdate",
+		config = function()
+			require("nvim-treesitter.configs").setup({
+				highlight = { enable = true },
+				indent = { enable = true },
+				matchup = { enable = true },
+				ensure_installed = { "vim", "vimdoc", "python", "rust", "html", "latex", "yaml" },
+				sync_install = false,
+				auto_install = true,
+			})
+		end,
+	},
+	{
+		"https://github.com/farmergreg/vim-lastplace", -- reopens last edited file automatically
+		event = "BufReadPost",
+	},
+	{
+		"https://github.com/folke/flash.nvim", -- better search
+		event = "VeryLazy",
+		config = function()
+			require("flash").setup({
+				modes = {
+					search = {
+						enabled = true,
+					},
+					char = {
+						enabled = false,
+					},
+				},
+			})
+		end,
+	},
+	{
+		"https://github.com/lukas-reineke/indent-blankline.nvim", -- highlight indenting
+		event = { "VeryLazy" },
+		config = function()
+			require("ibl").setup()
+		end,
+	},
+	{
+		"https://github.com/nvim-lualine/lualine.nvim",
+		event = "VeryLazy",
+		config = function()
+			require("lualine").setup()
+		end,
+	},
+	{
+		"folke/which-key.nvim",
+		event = "VeryLazy",
+		opts = {
+			-- your configuration comes here
+			-- or leave it empty to use the default settings
+			-- refer to the configuration section below
+		},
+		keys = {
+			{
+				"<leader>?",
+				function()
+					require("which-key").show({ global = false })
+				end,
+				desc = "Buffer Local Keymaps (which-key)",
+			},
+		},
+	},
+	{
+		"nvim-mini/mini.nvim",
+		version = false,
+	},
+	{
+		"nvim-tree/nvim-web-devicons",
+		opts = {},
+	},
+	{
+		"doctorfree/cheatsheet.nvim",
+		event = "VeryLazy",
+		dependencies = {
+			{ "nvim-telescope/telescope.nvim" },
+			{ "nvim-lua/popup.nvim" },
+			{ "nvim-lua/plenary.nvim" },
+		},
+		config = function()
+			require("cheatsheet").setup({
+				-- config here …
+			})
+		end,
+	},
+	{
+		"rachartier/tiny-inline-diagnostic.nvim",
+		event = "VeryLazy",
+		priority = 1000,
+		config = function()
+			require("tiny-inline-diagnostic").setup()
+			vim.diagnostic.config({ virtual_text = false }) -- Disable default virtual text
+		end,
+	},
+	{ "EdenEast/nightfox.nvim" },
+	{
+		"rmagatti/auto-session",
+		lazy = false,
+
+		---enables autocomplete for opts
+		---@module "auto-session"
+		---@type AutoSession.Config
+		opts = {
+			suppressed_dirs = { "~/", "~/Projects", "~/Downloads", "/" },
+			-- log_level = 'debug',
+		},
+	},
+	{
+		"kylechui/nvim-surround",
+		version = "^3.0.0", -- Use for stability; omit to use `main` branch for the latest features
+		event = "VeryLazy",
+		config = function()
+			require("nvim-surround").setup({
+				-- Configuration here, or leave empty to use defaults
+			})
+		end,
+	},
+	{
+		"ray-x/lsp_signature.nvim",
+		event = "InsertEnter",
+		opts = {
+			bind = true,
+			handler_opts = {
+				border = "rounded",
+			},
+		},
+	},
+
+	{
+		"stevearc/conform.nvim",
+		config = function()
+			require("conform").setup({
+				formatters_by_ft = {
+					lua = { "stylua" },
+					python = { "isort", "black" },
+				},
+				format_on_save = {
+					timeout_ms = 500,
+					lsp_format = "fallback",
+				},
+			})
+		end,
+	},
+	{
+		"L3MON4D3/LuaSnip",
+		keys = function()
+			-- Disable default tab keybinding in LuaSnip
+			return {}
+		end,
+	},
+	{
+		"obsidian-nvim/obsidian.nvim",
+		version = "*", -- recommended, use latest release instead of latest commit
+		ft = "markdown",
+		-- Replace the above line with this if you only want to load obsidian.nvim for markdown files in your vault:
+		-- event = {
+		--   -- If you want to use the home shortcut '~' here you need to call 'vim.fn.expand'.
+		--   -- E.g. "BufReadPre " .. vim.fn.expand "~" .. "/my-vault/*.md"
+		--   -- refer to `:h file-pattern` for more examples
+		--   "BufReadPre path/to/my-vault/*.md",
+		--   "BufNewFile path/to/my-vault/*.md",
+		-- },
+		---@module 'obsidian'
+		---@type obsidian.config
+		opts = {
+			workspaces = {
+				{
+					name = "personal",
+					path = "/home/thomas/Documents/HSMW/Obsidian/Personal/phd_notes",
+				},
+			},
+			legacy_commands = false,
+			ui = { enable = false },
+		},
+	},
+	{
+		"joshuadanpeterson/typewriter",
+		dependencies = {
+			"nvim-treesitter/nvim-treesitter",
+		},
+		config = function()
+			require("typewriter").setup({
+				start_enabled = true,
+				always_center = true,
+				enable_horizontal_scroll = false,
+				enable_notifications = false,
+			})
+		end,
+		opts = {},
+	},
+	{
+		"goolord/alpha-nvim",
+		config = function()
+			require("alpha").setup(require("alpha.themes.startify").config)
+		end,
+	},
+	{
+		"kevinhwang91/nvim-ufo",
+		dependencies = "kevinhwang91/promise-async",
+		event = "VeryLazy",
+		config = function(_, opts)
+			vim.o.foldenable = true
+			vim.o.foldcolumn = "1"
+			vim.o.foldlevel = 99
+			vim.o.foldlevelstart = 99
+
+			vim.keymap.set("n", "zR", require("ufo").openAllFolds, { desc = "Open all folds" })
+			vim.keymap.set("n", "zM", require("ufo").closeAllFolds, { desc = "Close all folds" })
+			vim.keymap.set("n", "zK", function()
+				local winid = require("ufo").peekFoldedLinesUnderCursor()
+				if not winid then
+					vim.lsp.buf.hover()
+				end
+			end, { desc = "Peek fold" })
+			require("ufo").setup({
+				provider_selector = function(bufnr, filetype, buftype)
+					return { "lsp", "indent" }
+				end,
+			})
+			vim.keymap.set("n", "zl", function()
+				local fold_level = vim.v.count
+
+				if fold_level == 0 then
+					fold_level = 1
+				end
+
+				print("closed folds at level", fold_level)
+				require("ufo").closeFoldsWith(fold_level)
+
+				return ""
+			end, { desc = "Close Folds at Level count (default 1)" })
+		end,
+	},
+	{
+		"danymat/neogen",
+		config = function()
+			require("neogen").setup({})
+			local opts = { noremap = true, silent = true }
+			-- generate documentation
+			vim.api.nvim_set_keymap("n", "<Leader>nf", ":lua require('neogen').generate()<CR>", opts)
+
+			-- cycle through snippets
+			vim.api.nvim_set_keymap("i", "<C-l>", ":lua require('neogen').jump_next<CR>", opts)
+			vim.api.nvim_set_keymap("i", "<C-h>", ":lua require('neogen').jump_prev<CR>", opts)
+		end,
+		-- Uncomment next line if you want to follow only stable versions
+		-- version = "*"
+	},
+	{
+		"MeanderingProgrammer/render-markdown.nvim",
+		dependencies = { "nvim-treesitter/nvim-treesitter", "nvim-mini/mini.nvim" }, -- if you use the mini.nvim suite
+		-- dependencies = { 'nvim-treesitter/nvim-treesitter', 'nvim-mini/mini.icons' },        -- if you use standalone mini plugins
+		-- dependencies = { 'nvim-treesitter/nvim-treesitter', 'nvim-tree/nvim-web-devicons' }, -- if you prefer nvim-web-devicons
+		---@module 'render-markdown'
+		---@type render.md.UserConfig
+		opts = {},
+		config = function()
+			require("render-markdown").setup({
+				render_modes = true,
+			})
+		end,
+	},
+})
+-- Theme
+vim.cmd("colorscheme carbonfox")
+vim.opt.cursorline = true
+
+-- Hardmode
+local hardmode = false
+if hardmode then
+	-- Show an error message if a disabled key is pressed
+	local msg = [[<cmd>echohl Error | echo "KEY DISABLED" | echohl None<CR>]]
+
+	-- Disable arrow keys in insert mode with a styled message
+	vim.api.nvim_set_keymap("i", "<Up>", "<C-o>" .. msg, { noremap = true, silent = false })
+	vim.api.nvim_set_keymap("i", "<Down>", "<C-o>" .. msg, { noremap = true, silent = false })
+	vim.api.nvim_set_keymap("i", "<Left>", "<C-o>" .. msg, { noremap = true, silent = false })
+	vim.api.nvim_set_keymap("i", "<Right>", "<C-o>" .. msg, { noremap = true, silent = false })
+	vim.api.nvim_set_keymap("i", "<Del>", "<C-o>" .. msg, { noremap = true, silent = false })
+	vim.api.nvim_set_keymap("i", "<BS>", "<C-o>" .. msg, { noremap = true, silent = false })
+
+	-- Disable arrow keys in normal mode with a styled message
+	vim.api.nvim_set_keymap("n", "<Up>", msg, { noremap = true, silent = false })
+	vim.api.nvim_set_keymap("n", "<Down>", msg, { noremap = true, silent = false })
+	vim.api.nvim_set_keymap("n", "<Left>", msg, { noremap = true, silent = false })
+	vim.api.nvim_set_keymap("n", "<Right>", msg, { noremap = true, silent = false })
+	vim.api.nvim_set_keymap("n", "<BS>", msg, { noremap = true, silent = false })
+end
+
+-- key remaps
+vim.keymap.set("t", "<Esc>", [[<C-\><C-n>]], { noremap = true })
+vim.keymap.set("n", "<Leader>h", "<cmd>bprevious<CR>", { desc = "Previous Buffer" })
+vim.keymap.set("n", "<Leader>l", "<cmd>bnext<CR>", { desc = "Next Buffer" })
+vim.keymap.set("n", "<Leader>q", "<cmd>bdelete<CR>", { desc = "Delete Buffer" })
+vim.keymap.set("n", "<C-h>", "<C-w>h", { desc = "Move to left split" })
+vim.keymap.set("n", "<C-j>", "<C-w>j", { desc = "Move to down split" })
+vim.keymap.set("n", "<C-k>", "<C-w>k", { desc = "Move to up split" })
+vim.keymap.set("n", "<C-l>", "<C-w>l", { desc = "Move to right split" })
+vim.keymap.set("n", "j", "gj", { noremap = true, desc = "Move down (screen line)" })
+vim.keymap.set("n", "k", "gk", { noremap = true, desc = "Move up (screen line)" })
+
+vim.keymap.set("n", "<CR>", ":noh<CR><CR>") --unhighlight after searching
+vim.o.sessionoptions = "blank,buffers,curdir,folds,help,tabpages,winsize,winpos,terminal,localoptions"

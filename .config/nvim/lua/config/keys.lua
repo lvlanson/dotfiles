@@ -1,0 +1,30 @@
+-- Leader Key
+vim.g.mapleader = " " -- leader key is the one we choose for custom commands
+
+local keymap = vim.keymap
+
+-- escaping terminal easier
+keymap.set("t", "<Esc>", [[<C-\><C-n>]], { noremap = true })
+
+-- buffer handling
+keymap.set("n", "<Leader>h", "<cmd>bprevious<CR>", { desc = "Previous Buffer" })
+keymap.set("n", "<Leader>l", "<cmd>bnext<CR>", { desc = "Next Buffer" })
+keymap.set("n", "<Leader>q", "<cmd>bdelete<CR>", { desc = "Delete Buffer" })
+
+-- moving between splits
+keymap.set("n", "<C-h>", "<C-w>h", { desc = "Move to left split" })
+keymap.set("n", "<C-j>", "<C-w>j", { desc = "Move to down split" })
+keymap.set("n", "<C-k>", "<C-w>k", { desc = "Move to up split" })
+keymap.set("n", "<C-l>", "<C-w>l", { desc = "Move to right split" })
+
+-- copying and pasting to system
+keymap.set({ "n", "v" }, "<leader>y", '"+y', { desc = "Copy to Clipboard" })
+keymap.set("n", "<leader>p", '"+p', { desc = "Pasting from Clipboard" })
+
+-- diagnostic jumps
+keymap.set("n", "md", function()
+	vim.diagnostic.jump({ count = 1 })
+end, { desc = "[M]ove to Next Diagnostic" })
+keymap.set("n", "mD", function()
+	vim.diagnostic.jump({ count = -1 })
+end, { desc = "[M]ove to Previous Diagnostic" })

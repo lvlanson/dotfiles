@@ -1,0 +1,95 @@
+return {
+	"folke/noice.nvim",
+	event = "VeryLazy",
+	opts = {
+		lsp = {
+			signature = {
+				auto_open = {
+					enabled = true,
+				},
+			},
+			auto_open = {
+				enabled = true,
+				trigger = true,
+				luasnip = true,
+				throttle = 50,
+			},
+			view = nil,
+			-- override markdown rendering so that **cmp** and other plugins use **Treesitter**
+			override = {
+				["vim.lsp.util.convert_input_to_markdown_lines"] = true,
+				["vim.lsp.util.stylize_markdown"] = true,
+			},
+		},
+		-- you can enable a preset for easier configuration
+		presets = {
+			bottom_search = true, -- use a classic bottom cmdline for search
+			long_message_to_split = true, -- long messages will be sent to a split
+			inc_rename = false, -- enables an input dialog for inc-rename.nvim
+		},
+		views = {
+			cmdline_popup = {
+				position = {
+					row = 5,
+					col = "50%",
+				},
+				size = {
+					width = 60,
+					height = "auto",
+				},
+			},
+			popupmenu = {
+				relative = "editor",
+				position = {
+					row = 8,
+					col = "50%",
+				},
+				size = {
+					width = 60,
+					height = 10,
+				},
+				border = {
+					style = "rounded",
+					padding = { 0, 1 },
+				},
+				win_options = {
+					winhighlight = { Normal = "Normal", FloatBorder = "DiagnosticInfo" },
+				},
+			},
+		},
+	},
+	dependencies = {
+		-- if you lazy-load any plugin below, make sure to add proper `module="..."` entries
+		"MunifTanjim/nui.nvim",
+		-- OPTIONAL:
+		--   `nvim-notify` is only needed, if you want to use the notification view.
+		--   If not available, we use `mini` as the fallback
+		"rcarriga/nvim-notify",
+	},
+	config = function(_, opts)
+		require("noice").setup(opts)
+		-- Show Noice diagnostics
+		vim.keymap.set("n", "<leader>fn", function()
+			vim.cmd("Noice fzf")
+		end, { desc = "[N]oice Diagnostics" })
+
+		-- Close Diagnoistic Windows
+		vim.keymap.set("n", "<Esc>", function()
+			require("notify").dismiss()
+		end, { desc = "Dismiss Notifications Popups" })
+
+		-- scroll down in lsp signature
+		vim.keymap.set({ "n", "i", "s" }, "<C-f>", function()
+			if not require("noice.lsp").scroll(4) then
+				return "<C-f>"
+			end
+		end, { silent = true, expr = true })
+
+		-- scroll up in lsp signature
+		vim.keymap.set({ "n", "i", "s" }, "<C-b>", function()
+			if not require("noice.lsp").scroll(-4) then
+				return "<C-b>"
+			end
+		end, { silent = true, expr = true })
+	end,
+}

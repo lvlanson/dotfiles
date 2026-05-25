@@ -1,0 +1,14 @@
+# ^\.folder 
+# ^file$ specific file `file`
+# ^README.* any README file
+
+# Install Script
+^\.backup_script
+
+# git
+\.git
+\.gitignore
+\.gitmodules
+
+# readme
+^/README.*
