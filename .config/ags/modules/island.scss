@@ -1,0 +1,34 @@
+@use "../variables";
+
+.menu-popover {
+  background-color: variables.$bg-color;
+  padding: 0;
+  margin: 0;
+}
+
+.item-button-hover {
+  background-color: variables.$item-hover;
+  font-size: 200px;
+}
+
+.item-button-not-hover {
+  background-color: variables.$item-color;
+}
+
+.item-button {
+  border: none;
+  background-image: none;
+  padding: 5px 15px;
+  margin: 0px;
+  border-radius: 15px;
+}
+
+.menu-button {
+  all: unset;
+  background-color: variables.$item-color;
+  border-radius: 15px;
+}
+
+.menu-button:hover {
+  background-color: variables.$item-hover;
+}

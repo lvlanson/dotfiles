@@ -1,5 +1,6 @@
 -- Leader Key
 vim.g.mapleader = " " -- leader key is the one we choose for custom commands
+vim.g.maplocalleader = ","
 
 local keymap = vim.keymap
 
@@ -22,10 +23,10 @@ keymap.set({ "n", "v" }, "<leader>y", '"+y', { desc = "Copy to Clipboard" })
 keymap.set("n", "<leader>p", '"+p', { desc = "Pasting from Clipboard" })
 
 -- diagnostic jumps
-keymap.set("n", "md", function()
+keymap.set("n", "öd", function()
 	vim.diagnostic.jump({ count = 1 })
 end, { desc = "[M]ove to Next Diagnostic" })
-keymap.set("n", "mD", function()
+keymap.set("n", "äd", function()
 	vim.diagnostic.jump({ count = -1 })
 end, { desc = "[M]ove to Previous Diagnostic" })
 

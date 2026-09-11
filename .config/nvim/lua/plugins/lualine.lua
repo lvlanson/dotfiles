@@ -4,12 +4,6 @@
 | A | B | C                             X | Y | Z |
 +-------------------------------------------------+
 --]]
-vim.api.nvim_set_hl(0, "LualineRecording", {
-	fg = "#FFFFFF",
-	bg = "#DC143C",
-	bold = true,
-})
-
 return {
 	"https://github.com/nvim-lualine/lualine.nvim",
 	dependencies = {
@@ -17,10 +11,51 @@ return {
 		"https://github.com/nvim-lua/plenary.nvim",
 	},
 	event = "VeryLazy",
+	config = function(_, opts)
+		vim.api.nvim_set_hl(0, "LualineRecording", { fg = "#FFFFFF", bg = "#DC143C", bold = true })
+		local venv_cache = ""
+		local function refresh_venv()
+			local ok, vs = pcall(require, "venv-selector")
+			if not ok then
+				venv_cache = ""
+				return
+			end
+			local venv_path = vs.venv()
+			if not venv_path or venv_path == "" then
+				venv_cache = ""
+				return
+			end
+			local Path = require("plenary.path")
+			local p = Path:new(venv_path)
+			venv_cache = Path:new(p:normalize(Path.path.home)):shorten(5)
+		end
+
+		vim.api.nvim_create_autocmd("User", {
+			pattern = "VenvSelectorActivated",
+			group = vim.api.nvim_create_augroup("LualineVenv", { clear = true }),
+			callback = refresh_venv,
+		})
+
+		opts.sections.lualine_x = {
+			{
+				function()
+					return venv_cache
+				end,
+				cond = function()
+					return vim.bo.filetype == "python" and venv_cache ~= ""
+				end,
+				separator = { left = "", right = "" },
+			},
+			"encoding",
+			"fileformat",
+			"filetype",
+		}
+
+		require("lualine").setup(opts)
+	end,
 	opts = {
 		options = {
 			theme = "iceberg_dark",
-			tabline = nil,
 		},
 		sections = {
 			lualine_b = {
@@ -60,26 +95,6 @@ return {
 					cond = function()
 						return vim.fn.reg_recording() == ""
 					end,
-				},
-			},
-			lualine_x = {
-				{
-					function()
-						local vs = require("venv-selector")
-						local Path = require("plenary.path")
-						local venv_path = vs.venv()
-						if not venv_path or venv_path == "" then
-							return ""
-						end
-						local path = Path:new(venv_path)
-						local home = path.path.home
-						local cwd = Path:new(path:normalize(home)):shorten(5)
-						return cwd
-					end,
-					cond = function()
-						return vim.bo.filetype == "python"
-					end,
-					separator = { left = "", right = "" },
 				},
 			},
 		},

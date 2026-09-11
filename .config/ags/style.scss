@@ -1,0 +1,89 @@
+// https://gitlab.gnome.org/GNOME/gtk/-/blob/gtk-3-24/gtk/theme/Adwaita/_colors-public.scss
+$fg-color: #{"@theme_fg_color"};
+$bg-color: #{"@theme_bg_color"};
+
+.media-image {
+  padding-top: 0px;
+  padding-bottom: 0px;
+  margin-top: 0px;
+  margin-bottom: 0px;
+}
+
+window {
+  background-color: transparent;
+}
+
+.island {
+  margin: 2px;
+  border-radius: variables.$border-radius-small;
+  box-shadow: 0 0 4px 2px variables.$glow-color;
+  background-color: transparent;
+}
+
+.island menubutton>button,
+.island menubutton>button:hover,
+.button {
+  background-image: none;
+  border: 0px;
+  border-radius: variables.$border-radius-big;
+}
+
+.island menubutton>button,
+.inactive-button,
+.button {
+  background-color: rgba(45, 45, 55, 0.9);
+}
+
+.island menubutton>button:hover,
+.button:hover,
+.embed-button:hover {
+  background-color: rgba(65, 65, 75, 0.9);
+}
+
+.island menubutton * {
+  color: white;
+  padding: 1px 4px;
+}
+
+.start {
+  margin-left: 5px;
+  border-radius: 28px;
+}
+
+.end {
+  margin-right: 5px;
+  border-radius: 8px;
+}
+
+.app-icons {
+  margin-right: 7px;
+}
+
+.app-icons:last-child {
+  margin-right: 0px;
+}
+
+.app-overview {
+  padding: 1px 4px;
+}
+
+.window-item-animation {
+  transition: all 0.3s linear;
+  transition: background 0.1s linear ease-in(0.05s);
+  transition: border-radius 0 0 0 0;
+  transition: box-shadow 0.4s linear ease-in(0.01s);
+  box-shadow: 0 0 0 0 rgba(255, 255, 255, 0);
+}
+
+.embed-button {
+  padding: 12px 15px;
+  margin: 0px;
+  border-radius: variables.$border-radius-small;
+  border: none;
+  background-image: none;
+  background-color: transparent;
+}
+
+.power-box {
+  margin: 1px 0px 2px 0px;
+}

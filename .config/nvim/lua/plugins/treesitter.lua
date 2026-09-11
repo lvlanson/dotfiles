@@ -7,7 +7,7 @@
 --]]
 
 return {
-	"nvim-treesitter",
+	"nvim-treesitter/nvim-treesitter",
 	branch = "main",
 	lazy = false,
 	build = ":TSUpdate",
@@ -35,42 +35,15 @@ return {
 		})
 
 		vim.api.nvim_create_autocmd("FileType", {
+			group = vim.api.nvim_create_augroup("TreesitterSetup", { clear = true }),
 			callback = function()
 				local lang = vim.treesitter.language.get_lang(vim.bo.filetype)
 
 				if lang and vim.treesitter.language.add(lang) then
+					vim.bo.indentexpr = "v:lua.require'nvim-treesitter'.indentexpr()"
 					vim.treesitter.start()
 				end
 			end,
 		})
 	end,
 }
-
--- return {
--- 	"nvim-treesitter/nvim-treesitter", -- better syntax highlighting
--- 	branch = "master",
--- 	lazy = false,
--- 	build = ":TSUpdate",
--- 	highlight = { enable = true },
--- 	indent = { enable = true },
--- 	matchup = { enable = true },
--- 	ensure_installed = {
--- 		"vim",
--- 		"vimdoc",
--- 		"python",
--- 		"rust",
--- 		"html",
--- 		"latex",
--- 		"yaml",
--- 		"lua",
--- 		"c",
--- 		"bash",
--- 		"regex",
--- 		"markdown",
--- 		"markdown_inline",
--- 		"typescript",
--- 		"javascript",
--- 	},
--- 	sync_install = false,
--- 	auto_install = true,
--- }

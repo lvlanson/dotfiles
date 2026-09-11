@@ -36,11 +36,11 @@ return {
 	version = "v2.*", -- Replace <CurrentMajor> by the latest released major (first number of latest release)
 	-- install jsregexp (optional!).
 	build = "make install_jsregexp",
-	history = true,
 	config = function()
 		require("luasnip").setup({
 			enable_autosnippets = true,
 			store_selection_keys = "<Tab>",
+			history = true,
 		})
 
 		local ls = require("luasnip")

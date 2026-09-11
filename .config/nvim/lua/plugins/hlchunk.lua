@@ -13,7 +13,7 @@ return {
 			chunk = {
 				enable = true,
 				duration = 120,
-				user_treesitter = true,
+				use_treesitter = true,
 			},
 			indent = {
 				chars = { "┊" },

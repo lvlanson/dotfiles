@@ -1,0 +1,19 @@
+@use "../../variables";
+
+.trayBtn {
+  margin: 0 variables.$icon-margin;
+}
+
+.trayBtn image {
+  -gtk-icon-size: variables.$icon-size + 4;
+  padding: 0;
+  margin: 0;
+}
+
+.trayBtn:hover {
+  background: transparent;
+}
+
+.trayBtn:active {
+  background: transparent;
+}
