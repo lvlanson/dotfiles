@@ -32,17 +32,24 @@ return {
 		vim.o.foldlevel = 99
 		vim.o.foldlevelstart = 99
 
-		vim.keymap.set("n", "zR", require("ufo").openAllFolds, { desc = "Open all folds" })
-		vim.keymap.set("n", "zM", require("ufo").closeAllFolds, { desc = "Close all folds" })
+		vim.keymap.set("n", "zR", require("ufo").openAllFolds, { desc = "Fold Open All" })
+		vim.keymap.set("n", "zM", require("ufo").closeAllFolds, { desc = "Fold Close all" })
 		vim.keymap.set("n", "zK", function()
 			local winid = require("ufo").peekFoldedLinesUnderCursor()
 			if not winid then
 				vim.lsp.buf.hover()
 			end
-		end, { desc = "Peek fold" })
+		end, { desc = "Fold Peek Into (Preview)" })
+		vim.keymap.set("n", "zf", "zf", { desc = "Fold Highligted" })
+		vim.keymap.set("n", "zo", "zo", { desc = "Fold-Expand Highlighted" })
+		vim.keymap.set("n", "zz", "zz", { desc = "Fold Predefined Fold" })
+		vim.keymap.set("n", "za", "za", { desc = "Fold Toggle" })
+		vim.keymap.set("n", "zD", "zD", { desc = "Fold Delete All" })
+		vim.keymap.set("n", "zd", "zd", { desc = "Fold Single Level" })
+
 		require("ufo").setup({
 			provider_selector = function(bufnr, filetype, buftype)
-				return { "lsp", "indent" }
+				return { "treesitter", "indent" }
 			end,
 		})
 		vim.keymap.set("n", "zl", function()
@@ -52,10 +59,9 @@ return {
 				fold_level = 1
 			end
 
-			print("closed folds at level", fold_level)
 			require("ufo").closeFoldsWith(fold_level)
 
 			return ""
-		end, { desc = "Close Folds at Level count (default 1)" })
+		end, { desc = "Fold Close Folds at Level count (default 1)" })
 	end,
 }
