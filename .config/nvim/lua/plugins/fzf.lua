@@ -6,9 +6,9 @@ return {
 	-- dependencies = { "nvim-mini/mini.icons" },
 	---@module "fzf-lua"
 	---@type fzf-lua.Config|{}
-	---@diagnostics disable: missing-fields
+	---@diagnostic disable: missing-fields
 	opts = {},
-	---@diagnostics enable: missing-fields
+	---@diagnostic enable: missing-fields
 	keys = {
 		{
 			"<leader>ff",
@@ -100,6 +100,13 @@ return {
 				require("fzf-lua").lgrep_curbuf()
 			end,
 			desc = "[/] Live grep the current buffer",
+		},
+		{
+			"<leader>fm",
+			function()
+				require("fzf-lua").marks()
+			end,
+			desc = "[F]ind [Marks]",
 		},
 	},
 }

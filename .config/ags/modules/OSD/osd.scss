@@ -1,0 +1,28 @@
+@use "../../variables";
+
+.overlay-container {
+  background-color: variables.$bg-color;
+  color: variables.$fg-color;
+  margin-bottom: 100px;
+  padding: 20px;
+  border-radius: variables.$border-radius-big;
+}
+
+
+// volume osd
+.volume-scale slider {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+}
+
+.volume-scale highlight {
+  border-color: variables.$fg-color;
+  background-color: variables.$fg-color;
+  min-height: 4px;
+}
+
+.volume-overdrive {}

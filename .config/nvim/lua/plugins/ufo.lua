@@ -40,12 +40,14 @@ return {
 				vim.lsp.buf.hover()
 			end
 		end, { desc = "Fold Peek Into (Preview)" })
-		vim.keymap.set("n", "zf", "zf", { desc = "Fold Highligted" })
-		vim.keymap.set("n", "zo", "zo", { desc = "Fold-Expand Highlighted" })
-		vim.keymap.set("n", "zz", "zz", { desc = "Fold Predefined Fold" })
-		vim.keymap.set("n", "za", "za", { desc = "Fold Toggle" })
-		vim.keymap.set("n", "zD", "zD", { desc = "Fold Delete All" })
-		vim.keymap.set("n", "zd", "zd", { desc = "Fold Single Level" })
+		require("which-key").add({
+			{ "zf", desc = "Fold Highligted" },
+			{ "zo", desc = "Fold-Expand" },
+			{ "zz", desc = "Center Cursor" },
+			{ "za", desc = "Fold Toggle" },
+			{ "zD", desc = "Fold Delete All" },
+			{ "zd", desc = "Fold Single Level" },
+		})
 
 		require("ufo").setup({
 			provider_selector = function(bufnr, filetype, buftype)

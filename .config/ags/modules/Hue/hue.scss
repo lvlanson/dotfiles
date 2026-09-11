@@ -1,0 +1,59 @@
+.hue {
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+  min-height: 0;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+}
+
+.hue>button {
+  margin: 0;
+
+  min-width: 0;
+  min-height: 0;
+
+  border: none;
+  box-shadow: none;
+}
+
+scale.hue-scale slider {
+  border: none;
+  outline: none;
+  box-shadow: none;
+  background-image: none;
+}
+
+switch.hue-switch slider {
+  border: none;
+  outline: none;
+  box-shadow: none;
+  background-image: none;
+}
+
+menubutton.hue {
+  padding: 0;
+  margin: 0;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+}
+
+menubutton.hue>button.toggle {
+  padding: 0;
+  margin: 0;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+}
+
+menubutton.hue>button.toggle>.hue-island {
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: rgba(30, 30, 30, 0.8);
+}
+
+menubutton.hue>button.toggle:hover>.hue-island {
+  background: rgba(50, 50, 50, 0.9);
+}

@@ -1,0 +1,48 @@
+@use "../../variables";
+
+.menu-box {
+  padding: 10px;
+  border-radius: 15px;
+  background-color: variables.$item-color;
+}
+
+.menu-box:hover {
+  background-color: variables.$item-hover;
+}
+
+.item-separator {
+  border-right: 0.5px solid white;
+  padding: 3px 0px;
+}
+
+.item-button-hover {
+  background-color: variables.$item-hover;
+}
+
+.item-button-not-hover {
+  background-color: variables.$item-color;
+}
+
+.item-button {
+  background-image: none;
+  border: none;
+  padding: 5px 15px;
+  margin: 0px;
+  border-radius: 15px;
+}
+
+.arrow-button {
+  all: unset;
+  margin: 0;
+  padding: 10px;
+  background-image: none;
+  border: none;
+}
+
+.indicator {
+  transition: transform 0.2s;
+}
+
+.indicator-active {
+  transform: rotate(90deg) translateX(-5px);
+}

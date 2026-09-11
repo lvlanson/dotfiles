@@ -1,0 +1,31 @@
+@use "variables";
+
+.glow-normal {
+  box-shadow: 0 0 4px variables.$higlight-size variables.$highlight-color;
+}
+
+.glow-small {
+  box-shadow: 0 0 1px variables.$higlight-size-small variables.$highlight-color;
+}
+
+.rounded-small {
+  border-radius: variables.$border-radius-small;
+
+}
+
+.text-entry-padding>text {
+  padding: 6px;
+}
+
+.progressbar trough {
+  border-radius: variables.$border-radius-big;
+  min-height: 20px;
+}
+
+.progressbar progress {
+  min-height: 20px;
+}
+
+.glow-color {
+  color: variables.$active-text-color;
+}

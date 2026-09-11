@@ -1,23 +1,18 @@
 return {
 	{
-		"williamboman/mason.nvim",
+		"mason-org/mason.nvim",
 		dependencies = {
-			"williamboman/mason-lspconfig.nvim",
-			"WhoIsSethDaniel/mason-tool-installer.nvim",
+			{ "williamboman/mason-lspconfig.nvim" },
+			{ "neovim/nvim-lspconfig" },
+			{ "WhoIsSethDaniel/mason-tool-installer.nvim" },
 			{
 				"j-hui/fidget.nvim",
-				opts = {
-					progress = {
-						suppres_on_insert = true,
-						ignore = { "basedpyright" },
-					},
-				},
 			},
 		},
 		config = function()
 			require("mason").setup()
 			require("mason-tool-installer").setup({
-				ensure_installed = { "stylua", "prettierd" },
+				ensure_installed = { "stylua", "prettierd", "isort", "black" },
 			})
 
 			-- INSTALLING LSP SERVERS
@@ -51,7 +46,6 @@ return {
 						},
 						workspace = {
 							library = {
-								vim.api.nvim_get_runtime_file("", true),
 								"/usr/share/hypr/stubs/",
 							},
 							checkThirdParty = false,
@@ -68,7 +62,6 @@ return {
 				filetypes = { "python" },
 				root_markers = { "pyproject.toml", "setup.py", "setup.cfg", "requirements.txt" },
 				handlers = {
-					["$/progress"] = function() end,
 					["window/showMessage"] = function(err, results, ctx, config)
 						if results and results.type ~= vim.lsp.protocol.MessageType.Error then
 							return
@@ -82,7 +75,7 @@ return {
 							diagnosticMode = "openFilesOnly",
 							typeCheckingMode = "basic",
 							autoSearchPath = true,
-							useLibararyCodeForTypes = true,
+							useLibraryCodeForTypes = true,
 						},
 					},
 				},
@@ -113,42 +106,7 @@ return {
 						[vim.diagnostic.severity.HINT] = "󰌶 ",
 					},
 				},
-				virtual_text = {
-					source = "if_many",
-					spacing = 2,
-				},
-			})
-
-			vim.api.nvim_create_autocmd("User", {
-				pattern = "VenvSelectorActivated",
-				callback = function()
-					local venv_path = require("venv-selector").venv()
-					local venv_python = require("venv-selector").python()
-
-					if not venv_python or venv_python == "" then
-						return
-					end
-
-					-- Find active basedpyright LSP clients attached to current buffer
-					local clients = vim.lsp.get_clients({ name = "basedpyright", bufnr = 0 })
-
-					for _, client in ipairs(clients) do
-						-- Update workspace configuration for pythonPath
-						client.config.settings = vim.tbl_deep_extend("force", client.config.settings or {}, {
-							python = {
-								pythonPath = venv_python,
-							},
-							basedpyright = {
-								analysis = {
-									extraPaths = { venv_path .. "/lib/python*/site-packages" },
-								},
-							},
-						})
-
-						-- Notify client of setting change to trigger re-analysis of virtual environment dependencies
-						client.notify("workspace/didChangeConfiguration", { settings = client.config.settings })
-					end
-				end,
+				virtual_text = false,
 			})
 			-- KEYMAPS
 			vim.api.nvim_create_autocmd("LspAttach", {
@@ -169,6 +127,9 @@ return {
 					map("gD", vim.lsp.buf.declaration, "[G]oto [D]eclaration")
 				end,
 			})
+			vim.keymap.set("n", "<leader>cR", function()
+				vim.cmd("LspRestart basedpyright")
+			end, { desc = "[C]ode: [R]estart basedpyright (pick up new packages)" })
 		end,
 	},
 }
