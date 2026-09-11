@@ -69,7 +69,6 @@ return {
 						local Path = require("plenary.path")
 						local venv_path = vs.venv()
 						if not venv_path or venv_path == "" then
-							vim.notify("python not found")
 							return ""
 						end
 						local path = Path:new(venv_path)

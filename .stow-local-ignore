@@ -3,7 +3,7 @@
 # ^README.* any README file
 
 # Install Script
-^\.backup_script
+\backup_script
 
 # git
 \.git
@@ -12,3 +12,5 @@
 
 # readme
 ^/README.*
+
+\.config/vivaldi

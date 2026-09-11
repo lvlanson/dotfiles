@@ -18,19 +18,22 @@ flatpak=(com.discordapp.Discord
 
 
 hyprland=(hyprland hyprpolkitagent hyprlock hypridle hyprsunset)
-hyprland_aur=(aylurs-gtk-shell meson typescript sass awww-git waypaper)
-packages=(zsh git rust thunar adw-gtk-theme qt6-declarative qt6-svg qt6-quickcontrols2)
-aur_packages=(gnome-extensions-cli mailspring vivaldi brave-bin wezterm-git)
+hyprland_aur=(aylurs-gtk-shell meson typescript sass 
+              awww-git waypaper 
+              walker elephant elephant-providerlist elephant-desktopapplications)
+packages=(zsh git rust thunar adw-gtk-theme qt6-declarative qt6-svg qt6-quickcontrols2 bluetui playerctl socat loupe showtime gstreamer gst-plugins-base gst-plugins-good gst-plugin-gtk4 gst-plugins-bad-libs gst-plugins-bad gst-plugins-ugly gst-libav vte4 bottom)
+aur_packages=(gnome-extensions-cli vivaldi brave-bin wezterm-git gradia slurp grim)
 nvim_packages=(nvim python-black python-isort stylua tree-sitter-cli 
     ripgrep npm pyright typescript-language-server fd)
 
-cargopkg=(exa bat du-dust procs tealdeer skim ouch)
+cargopkg=(exa bat du-dust procs tealdeer skim ouch ytop)
 
 #############################
 #### INSTALLING PACKAGES ####
 #############################
 
 echo updating system
+sudo sed -i 's/^#Color/Color/' /etc/pacman.conf # enable colors in pacman
 sudo pacman -Syuu
 sudo pacman -S "${packages[@]}" "${fonts[@]}" "${nvim_packages[@]}" --noconfirm --noprogressbar
 
@@ -131,9 +134,17 @@ git clone git@github.com:lvlanson/phd_notes.git $obs_pth
 sudo timedatectl set-timezone Europe/Berlin
 
 # hyprland config
-systemctl --user enable --now hyprpolkitagent.service
 gsettings set org.gnome.desktop.interface color-scheme "prefer-dark"
 gsettings set org.gnome.desktop.interface gtk-theme 'adw-gtk3-dark' && gsettings set org.gnome.desktop.interface color-scheme 'prefer-dark'
+
+# music player
+git clone https://github.com/Balthazzahr/omatunes
+cd omatunes
+cargo build --release
+mkdir -p ~/.local/bin
+cp target/release/omatunes ~/.local/bin/omatunes
+cd ..
+rm -r ./omatunes
 
 # greeter pixie-sddm
 git clone https://github.com/xCaptaiN09/pixie-sddm.git
@@ -153,7 +164,17 @@ sudo systemctl enable sddm
 # hyprlock
 mkdir ~/.local/share/fonts/ && cp ./assets/steelfish.outline-regular.otf ~/.local/share/fonts/
 
+# hyprpolkitagent
+systemctl --user enable --now hyprpolkitagent
+systemctl --user start --now hyprpolkitagent
+
 # hypridle
 systemctl --user enable --now hypridle.service
 systemctl --user enable --now hyprsunset.service
+systemctl --user start --now hypridle.service
+systemctl --user start --now hyprsunset.service
 
+# walker
+elephant service enable
+systemctl --user enable --now elephant.service
+systemctl --user start --now elephant.service

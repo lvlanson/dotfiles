@@ -25,7 +25,6 @@ return {
 		},
 	},
 	config = function(_, opts)
-		vim.print("test")
 		require("tiny-inline-diagnostic").setup(opts)
 		vim.diagnostic.config({ virtual_text = false })
 	end,

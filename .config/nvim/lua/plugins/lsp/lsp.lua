@@ -4,7 +4,15 @@ return {
 		dependencies = {
 			"williamboman/mason-lspconfig.nvim",
 			"WhoIsSethDaniel/mason-tool-installer.nvim",
-			{ "j-hui/fidget.nvim", opts = {} },
+			{
+				"j-hui/fidget.nvim",
+				opts = {
+					progress = {
+						suppres_on_insert = true,
+						ignore = { "basedpyright" },
+					},
+				},
+			},
 		},
 		config = function()
 			require("mason").setup()
@@ -14,7 +22,7 @@ return {
 
 			-- INSTALLING LSP SERVERS
 			require("mason-lspconfig").setup({
-				ensure_installed = { "lua_ls", "bashls", "marksman", "basedpyright", "cssls" },
+				ensure_installed = { "lua_ls", "bashls", "marksman", "basedpyright", "cssls", "vtsls" },
 			})
 
 			-- AUTO SUGGESTION
@@ -34,6 +42,7 @@ return {
 					"selene.yml",
 					".git",
 				},
+				filetypes = { "lua" },
 				settings = {
 					Lua = {
 						runtime = {
@@ -55,21 +64,41 @@ return {
 			})
 
 			vim.lsp.config("basedpyright", {
+				cmd = { "basedpyright-langserver", "--stdio" },
+				filetypes = { "python" },
+				root_markers = { "pyproject.toml", "setup.py", "setup.cfg", "requirements.txt" },
+				handlers = {
+					["$/progress"] = function() end,
+					["window/showMessage"] = function(err, results, ctx, config)
+						if results and results.type ~= vim.lsp.protocol.MessageType.Error then
+							return
+						end
+						vim.lsp.handlers["window/showMessage"](err, results, ctx, config)
+					end,
+				},
 				settings = {
-					python = {
+					basedpyright = {
 						analysis = {
 							diagnosticMode = "openFilesOnly",
 							typeCheckingMode = "basic",
+							autoSearchPath = true,
+							useLibararyCodeForTypes = true,
 						},
 					},
 				},
 			})
-			vim.lsp.config("bashls", {})
-			vim.lsp.config("marksman", {})
-			vim.lsp.config("cssls", {})
+			vim.lsp.config("vtsls", {
+				cmd = { "vtsls", "--stdio" },
+				filetypes = { "typescript", "typescriptreact", "javascript", "javascriptreact" },
+				root_markers = { "package.json", "tsconfig.json", "jsconfig.json", ".git" },
+				settings = {
+					typescript = {
+						updateImportOnFileMove = { enabled = "always" },
+					},
+				},
+			})
 
-			-- vim.lsp.enable({ "lua_ls", "basedpyright", "bashls", "marksman", "cssls" })
-			vim.lsp.enable("lua_ls")
+			vim.lsp.enable({ "lua_ls", "basedpyright", "bashls", "marksman", "cssls", "vtsls" })
 
 			-- CONFIGURING DIAGNOSTICS
 			vim.diagnostic.config({
@@ -90,6 +119,37 @@ return {
 				},
 			})
 
+			vim.api.nvim_create_autocmd("User", {
+				pattern = "VenvSelectorActivated",
+				callback = function()
+					local venv_path = require("venv-selector").venv()
+					local venv_python = require("venv-selector").python()
+
+					if not venv_python or venv_python == "" then
+						return
+					end
+
+					-- Find active basedpyright LSP clients attached to current buffer
+					local clients = vim.lsp.get_clients({ name = "basedpyright", bufnr = 0 })
+
+					for _, client in ipairs(clients) do
+						-- Update workspace configuration for pythonPath
+						client.config.settings = vim.tbl_deep_extend("force", client.config.settings or {}, {
+							python = {
+								pythonPath = venv_python,
+							},
+							basedpyright = {
+								analysis = {
+									extraPaths = { venv_path .. "/lib/python*/site-packages" },
+								},
+							},
+						})
+
+						-- Notify client of setting change to trigger re-analysis of virtual environment dependencies
+						client.notify("workspace/didChangeConfiguration", { settings = client.config.settings })
+					end
+				end,
+			})
 			-- KEYMAPS
 			vim.api.nvim_create_autocmd("LspAttach", {
 				group = vim.api.nvim_create_augroup("kickstart-lsp-attach", { clear = true }),

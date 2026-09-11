@@ -28,3 +28,9 @@ end, { desc = "[M]ove to Next Diagnostic" })
 keymap.set("n", "mD", function()
 	vim.diagnostic.jump({ count = -1 })
 end, { desc = "[M]ove to Previous Diagnostic" })
+
+-- diagnostic toggle
+vim.keymap.set("n", "<leader>td", function()
+	local enabled = vim.diagnostic.is_enabled({ bufnr = 0 })
+	vim.diagnostic.enable(not enabled, { bufnr = 0 })
+end, { desc = "Toggle diagnostics for current buffer" })
