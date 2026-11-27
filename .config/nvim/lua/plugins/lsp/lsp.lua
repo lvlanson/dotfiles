@@ -7,22 +7,35 @@ return {
 			{ "WhoIsSethDaniel/mason-tool-installer.nvim" },
 			{
 				"j-hui/fidget.nvim",
+				opts = {
+					progress = {
+						suppress_on_insert = true,
+					},
+				},
 			},
 		},
 		config = function()
 			require("mason").setup()
 			require("mason-tool-installer").setup({
-				ensure_installed = { "stylua", "prettierd", "isort", "black" },
+				ensure_installed = { "stylua", "prettierd", "ruff" },
 			})
 
 			-- INSTALLING LSP SERVERS
 			require("mason-lspconfig").setup({
-				ensure_installed = { "lua_ls", "bashls", "marksman", "basedpyright", "cssls", "vtsls" },
+				ensure_installed = { "lua_ls", "bashls", "marksman", "basedpyright", "ruff", "cssls", "vtsls" },
 			})
 
 			-- AUTO SUGGESTION
 			vim.lsp.config("*", {
 				capabilities = require("blink.cmp").get_lsp_capabilities(),
+			})
+
+			vim.lsp.config("ruff", {
+				init_options = {
+					settings = {
+						configurationPreference = "filesystemFirst",
+					},
+				},
 			})
 
 			vim.lsp.config("lua_ls", {
@@ -56,8 +69,8 @@ return {
 					},
 				},
 			})
-
 			vim.lsp.config("basedpyright", {
+				capabilities = caps,
 				cmd = { "basedpyright-langserver", "--stdio" },
 				filetypes = { "python" },
 				root_markers = { "pyproject.toml", "setup.py", "setup.cfg", "requirements.txt" },
@@ -71,11 +84,18 @@ return {
 				},
 				settings = {
 					basedpyright = {
+						disableOrganizeImports = true,
 						analysis = {
 							diagnosticMode = "openFilesOnly",
 							typeCheckingMode = "basic",
 							autoSearchPath = true,
 							useLibraryCodeForTypes = true,
+							inlayHints = {
+								callArgumentNames = true,
+								functionReturnTypes = true,
+								variableTypes = false,
+								genericTypes = false,
+							},
 						},
 					},
 				},
@@ -91,7 +111,7 @@ return {
 				},
 			})
 
-			vim.lsp.enable({ "lua_ls", "basedpyright", "bashls", "marksman", "cssls", "vtsls" })
+			vim.lsp.enable({ "lua_ls", "basedpyright", "bashls", "ruff", "marksman", "cssls", "vtsls" })
 
 			-- CONFIGURING DIAGNOSTICS
 			vim.diagnostic.config({
@@ -108,10 +128,23 @@ return {
 				},
 				virtual_text = false,
 			})
+
+			vim.api.nvim_create_autocmd("LspAttach", {
+				callback = function(ev)
+					local client = vim.lsp.get_client_by_id(ev.data.client_id)
+					if client and client.name == "ruff" then
+						client.server_capabilities.hoverProvider = false
+					end
+				end,
+			})
 			-- KEYMAPS
 			vim.api.nvim_create_autocmd("LspAttach", {
 				group = vim.api.nvim_create_augroup("kickstart-lsp-attach", { clear = true }),
 				callback = function(event)
+					local client = vim.lsp.get_client_by_id(event.data.client_id)
+					if client and client:supports_method("textDocument/inlayHint") then
+						vim.lsp.inlay_hint.enable(true, { bufnr = event.buf })
+					end
 					local map = function(keys, func, desc, mode)
 						mode = mode or "n"
 						vim.keymap.set(mode, keys, func, { buffer = event.buf, desc = "LSP: " .. desc })
@@ -125,11 +158,21 @@ return {
 					map("<leader>cr", vim.lsp.buf.rename, "[R]e[n]ame")
 					map("<leader>ca", vim.lsp.buf.code_action, "[C]ode [A]ction", { "n", "x" })
 					map("gD", vim.lsp.buf.declaration, "[G]oto [D]eclaration")
+					map("K", function()
+						vim.lsp.buf.hover({
+							border = { "╭", "─", "╮", "│", "╯", "─", "╰", "│" },
+						})
+					end, "Hover Documentation")
 				end,
 			})
 			vim.keymap.set("n", "<leader>cR", function()
-				vim.cmd("LspRestart basedpyright")
+				vim.cmd("lsp restart basedpyright")
 			end, { desc = "[C]ode: [R]estart basedpyright (pick up new packages)" })
+
+			-- Toggle Inlay Hints
+			vim.keymap.set("n", "<leader>th", function()
+				vim.lsp.inlay_hint.enable(not vim.lsp.inlay_hint.is_enabled({ bufnr = 0 }), { bufnr = 0 })
+			end, { desc = "[T]oggle Inlay [H]ints" })
 		end,
 	},
 }

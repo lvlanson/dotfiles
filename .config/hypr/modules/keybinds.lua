@@ -1,4 +1,6 @@
 require("modules.globals")
+local layouts = require("modules.layouts")
+
 -- Keybindings
 hl.bind(mainMod .. " + Q", hl.dsp.exec_cmd(terminal))
 hl.bind(mainMod .. " + C", hl.dsp.window.close())
@@ -20,6 +22,9 @@ hl.bind(mainMod .. " + R", hl.dsp.exec_cmd("ags quit & ags run"))
 hl.bind(mainMod .. " + F", function()
 	hl.dsp.window.fullscreen_state({ internal = 1, client = 1, action = "toggle", window = hl.get_active_window() })
 end)
+hl.bind(mainMod .. " + O", hl.dsp.exec_cmd("flatpak run md.obsidian.Obsidian"))
+hl.bind(mainMod .. " + Escape", hl.dsp.exec_cmd("systemctl suspend"))
+hl.bind(mainMod .. " + CTRL + Escape", hl.dsp.exec_cmd("shutdown now"))
 -- debugger
 hl.bind(
 	mainMod .. " + CTRL + D",
@@ -62,3 +67,19 @@ hl.bind(mainMod .. " + ALT + H", hl.dsp.focus({ direction = "left" }))
 hl.bind(mainMod .. " + ALT + K", hl.dsp.focus({ direction = "up" }))
 hl.bind(mainMod .. " + ALT + J", hl.dsp.focus({ direction = "down" }))
 hl.bind(mainMod .. " + ALT + L", hl.dsp.focus({ direction = "right" }))
+
+-- move the edges of the focused tile of the custom layouts (see layouts.lua)
+hl.bind(mainMod .. " + CTRL + Right", hl.dsp.layout("move right 0.03"), { repeating = true })
+hl.bind(mainMod .. " + CTRL + Left", hl.dsp.layout("move left 0.03"), { repeating = true })
+hl.bind(mainMod .. " + CTRL + Up", hl.dsp.layout("move up 0.03"), { repeating = true })
+hl.bind(mainMod .. " + CTRL + Down", hl.dsp.layout("move down 0.03"), { repeating = true })
+hl.bind(mainMod .. " + CTRL + 0", hl.dsp.layout("reset"))
+-- drag the line between two tiles, or SUPER + right drag anywhere in a tile
+hl.bind("mouse:272", function()
+	layouts.start_drag("border")
+end, { non_consuming = true })
+hl.bind(mainMod .. " + mouse:273", function()
+	layouts.start_drag("nearest")
+end)
+hl.bind("mouse:272", layouts.stop_drag, { release = true, non_consuming = true, ignore_mods = true })
+hl.bind("mouse:273", layouts.stop_drag, { release = true, non_consuming = true, ignore_mods = true })

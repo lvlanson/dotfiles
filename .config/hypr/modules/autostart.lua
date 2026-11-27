@@ -4,7 +4,7 @@ hl.on("hyprland.start", function()
 	hl.dispatch(hl.dsp.exec_cmd("systemctl --user import-environment WAYLAND_DISPLAY XDG_CURRENT_DESKTOP"))
 	hl.dispatch(hl.dsp.exec_cmd("dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP"))
 	hl.dispatch(hl.dsp.exec_cmd("systemctl --user start hyprland-session.target"))
-	hl.dispatch(hl.dsp.exec_cmd("systemctl --user start elephant hyprpolkitagent hypridle hyprsunset"))
+	hl.dispatch(hl.dsp.exec_cmd("systemctl --user start elephant hyprpolkitagent hypridle"))
 	-- start bar
 	hl.dispatch(hl.dsp.exec_cmd(bar))
 	-- start wallpaper daemon

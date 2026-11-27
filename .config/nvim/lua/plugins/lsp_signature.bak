@@ -1,0 +1,46 @@
+--[[
+
+	Signature help: float pinned to the right + virtual hint at end of line
+
+	<A-s>  toggle the floating window on/off (virtual hint stays)
+	<A-n>  cycle between overloaded signatures
+	<A-a>  jump into the float to scroll, again to jump back
+
+--]]
+return {
+	"ray-x/lsp_signature.nvim",
+	event = "LspAttach",
+	opts = {
+		bind = true,
+		floating_window = true,
+		floating_window_above_cur_line = true,
+		fix_pos = true,
+		max_width = function()
+			return 80
+		end,
+		max_height = 12,
+		doc_lines = 10,
+		wrap = true,
+		handler_opts = { border = "rounded" },
+		floating_window_off_x = function()
+			local win_width = vim.api.nvim_win_get_width(0)
+			local cursor_col = vim.api.nvim_win_get_cursor(0)[2]
+			return math.max(win_width - 80 - cursor_col - 2, -cursor_col)
+		end,
+
+		hint_enable = true,
+		hint_prefix = "󰊕 ",
+		hint_scheme = "String",
+		hint_inline = function()
+			return "eol"
+		end,
+
+		hi_parameter = "LspSignatureActiveParameter",
+		always_trigger = false,
+		cursorhold_update = false,
+		toggle_key = "<A-s>",
+		toggle_key_flip_floatwin_setting = true,
+		select_signature_key = "<A-n>",
+		move_cursor_key = "<A-a>",
+	},
+}

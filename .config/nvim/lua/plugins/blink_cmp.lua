@@ -123,11 +123,12 @@ return {
 		},
 		completion = {
 			documentation = {
-				auto_show = true,
+				auto_show = false,
 				auto_show_delay_ms = 300,
 				window = { border = "rounded" },
 			},
 			menu = {
+				auto_show = true,
 				border = "rounded",
 				winhighlight = "Normal:BlinkCmpDoc,FloatBorder:BlinkCmpDocBorder,CursorLine:BlinkCmpDocCursorLine,Search:None",
 				draw = {
@@ -154,8 +155,34 @@ return {
 					},
 				},
 			},
+			ghost_text = {
+				enabled = false,
+				show_with_selection = true,
+				show_without_selection = true,
+				show_with_menu = true,
+				show_without_menu = true,
+			},
 		},
-		-- signature = { window = { border = "rounded" } },
+		signature = {
+			enabled = true,
+			trigger = {
+				enabled = true,
+				show_on_trigger_character = true,
+				show_on_insert_on_trigger_character = true,
+				show_on_accept_on_trigger_character = true,
+				show_on_insert = true,
+				show_on_accept = true,
+				show_on_keyword = true,
+			},
+			window = {
+				border = "rounded",
+				max_width = 100,
+				max_height = 4,
+				direction_priority = { "n", "s" },
+				show_documentation = false,
+				treesitter_highlighting = true,
+			},
+		},
 		sources = {
 			default = { "lazydev", "lsp", "path", "snippets", "buffer" },
 			providers = {

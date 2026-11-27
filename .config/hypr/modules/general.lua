@@ -29,6 +29,10 @@ hl.config({
 	general = {
 		gaps_in = 0,
 		gaps_out = 0,
-		resize_on_border = true,
+		-- off: it swallows the mouse release, so the lua border drag in layouts.lua never stops
+		resize_on_border = false,
+		col = {
+			inactive_border = "rgb(0,0,0)",
+		},
 	},
 })
