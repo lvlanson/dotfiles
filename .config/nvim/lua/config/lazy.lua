@@ -16,5 +16,6 @@ require("lazy").setup({
 	spec = {
 		{ import = "plugins" },
 		{ import = "plugins/lsp" },
+		{ dir = "~/nvim_coding/checkbox.nvim" },
 	},
 })

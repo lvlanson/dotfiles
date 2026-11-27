@@ -3,24 +3,19 @@ return {
 	event = "VeryLazy",
 	opts = {
 		lsp = {
-			signature = {
-				auto_open = {
-					enabled = true,
-					trigger = true,
-					luasnip = true,
-					throttle = 50,
-				},
-			},
+			signature = { enabled = false },
+			hover = { enabled = false },
 			-- override markdown rendering so that **cmp** and other plugins use **Treesitter**
 			override = {
 				["vim.lsp.util.convert_input_to_markdown_lines"] = true,
 				["vim.lsp.util.stylize_markdown"] = true,
 			},
+			progress = { enabled = false },
 		},
 		-- you can enable a preset for easier configuration
 		presets = {
 			bottom_search = true, -- use a classic bottom cmdline for search
-			long_message_to_split = true, -- long messages will be sent to a split
+			long_message_to_split = false, -- long messages will be sent to a split
 			inc_rename = false, -- enables an input dialog for inc-rename.nvim
 		},
 		views = {
@@ -79,13 +74,14 @@ return {
 			if not require("noice.lsp").scroll(4) then
 				return "<C-f>"
 			end
-		end, { silent = true, expr = true })
+		end, { desc = "Scroll Signature Down", silent = true, expr = true })
 
 		-- scroll up in lsp signature
 		vim.keymap.set({ "n", "i", "s" }, "<C-b>", function()
 			if not require("noice.lsp").scroll(-4) then
 				return "<C-b>"
 			end
-		end, { silent = true, expr = true })
+		end, { desc = "Scroll Signature Up", silent = true, expr = true })
+		-- vim.keymap.set({ "n", "i" }, "<A-s>", vim.lsp.buf.signature_help, { desc = "Signature Help" })
 	end,
 }

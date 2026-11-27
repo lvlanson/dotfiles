@@ -21,12 +21,12 @@ hyprland=(hyprland hyprpolkitagent hyprlock hypridle hyprsunset)
 hyprland_aur=(aylurs-gtk-shell meson typescript sass 
               awww-git waypaper 
               walker elephant elephant-providerlist elephant-desktopapplications)
-packages=(zsh git rust thunar adw-gtk-theme qt6-declarative qt6-svg qt6-quickcontrols2 bluetui playerctl socat loupe showtime gstreamer gst-plugins-base gst-plugins-good gst-plugin-gtk4 gst-plugins-bad-libs gst-plugins-bad gst-plugins-ugly gst-libav vte4 bottom)
-aur_packages=(gnome-extensions-cli vivaldi brave-bin wezterm-git gradia slurp grim)
+packages=(zsh git rust thunar adw-gtk-theme qt6-declarative qt6-svg qt6-quickcontrols2 bluetui playerctl socat loupe showtime gstreamer gst-plugins-base gst-plugins-good gst-plugin-gtk4 gst-plugins-bad-libs gst-plugins-bad gst-plugins-ugly gst-libav vte4 bottom xgd-utils)
+aur_packages=(gnome-extensions-cli brave-bin wezterm-git gradia slurp grim termscp zapfast-bin zen-browser-bin)
 nvim_packages=(nvim python-black python-isort stylua tree-sitter-cli 
     ripgrep npm pyright typescript-language-server fd)
 
-cargopkg=(exa bat du-dust procs tealdeer skim ouch ytop)
+cargopkg=(exa bat du-dust procs tealdeer skim ouch ytop rust_tree)
 
 #############################
 #### INSTALLING PACKAGES ####
@@ -178,3 +178,7 @@ systemctl --user start --now hyprsunset.service
 elephant service enable
 systemctl --user enable --now elephant.service
 systemctl --user start --now elephant.service
+
+# setting up main applications
+xdg-mime default org.gnome.Loupe.desktop image/jpeg image/gif image/png image/web
+p 

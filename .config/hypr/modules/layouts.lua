@@ -1,265 +1,425 @@
+-- Resizable custom layouts
+--
+-- Every layout describes its tiles as fractions of the screen. The fractions
+-- are stored per workspace and can be changed with layout messages:
+--   "move <left|right|up|down> <step>"  move an edge of the focused tile in
+--                                        that direction
+--   "reset"                             restore the default fractions
+-- Mouse dragging uses "grab" / "drag" messages, driven by start_drag and
+-- stop_drag at the end of this file.
+-- (bound to SUPER + CTRL + arrows / 0 and the mouse buttons in keybinds.lua)
+
+local MIN_FRACTION = 0.1
+-- how close (in px) to the line between two tiles a click grabs it
+local GRAB_DISTANCE = 6
+
+local DEFAULTS = {
+	split_33_67 = {
+		col = 0.33, -- width of the left column
+	},
+	["6_zones"] = {
+		col = 0.5, -- width of the left column with 2 - 4 windows
+		side = 0.22, -- width of the small left column with 5 - 6 windows
+		right = 0.39, -- width of the right column with 5 - 6 windows
+		left_row = 0.5, -- height of the upper left tile
+		mid_row = 0.5, -- height of the upper middle tile
+		right_row = 0.5, -- height of the upper right tile
+	},
+}
+
+-- fractions per "<layout>:<workspace>"
+local fractions = {}
+
+local function workspace_key(ctx)
+	local target = ctx.targets[1]
+	local workspace = target and target.window and target.window.workspace
+	if workspace then
+		return tostring(workspace.id)
+	end
+	return ctx.area.x .. "," .. ctx.area.y
+end
+
+local function get_fractions(name, ctx)
+	local key = name .. ":" .. workspace_key(ctx)
+	if not fractions[key] then
+		fractions[key] = {}
+		for k, v in pairs(DEFAULTS[name]) do
+			fractions[key][k] = v
+		end
+	end
+	return fractions[key]
+end
+
+-- creates a tile, box values are fractions of the area
+-- edges: the fraction each inner edge (l, r, t, b) sits at,
+-- a leading "-" means the edge sits at 1 - fraction (e.g. "-right")
+local function tile(x, y, w, h, edges)
+	return { box = { x = x, y = y, w = w, h = h }, edges = edges or {} }
+end
+
+local LAYOUTS = {}
+
 -- split_33_67
-hl.layout.register("split_33_67", {
-	recalculate = function(ctx)
-		local area = ctx.area
-		local num_windows = #ctx.targets
+--
+-- _________________
+-- |    |          |
+-- |    |----------|
+-- |    |          |
+-- -----------------
+--
+LAYOUTS.split_33_67 = function(f, n)
+	if n == 1 then
+		return { tile(0, 0, 1, 1) }
+	end
 
-		-- if no window is added, then just ignore
-		if num_windows == 0 then
-			return
+	local tiles = { tile(0, 0, f.col, 1, { r = "col" }) }
+	local stack_height = 1 / (n - 1)
+	for i = 2, n do
+		tiles[i] = tile(f.col, stack_height * (i - 2), 1 - f.col, stack_height, { l = "col" })
+	end
+	return tiles
+end
 
-		-- if there is only a single window, use the full screen
-		elseif num_windows == 1 then
-			if ctx.targets[1] then
-				ctx.targets[1]:place({ x = area.x, y = area.y, w = area.w, h = area.h })
+LAYOUTS["6_zones"] = function(f, n)
+	local col = f.col
+	local side = f.side
+	local right = f.right
+	local middle = 1 - side - right
+
+	-- single window placed
+	if n == 1 then
+		return { tile(0, 0, 1, 1) }
+
+	-- two windows placed
+	--
+	-- _________________
+	-- |       |       |
+	-- |       |       |
+	-- |       |       |
+	-- |       |       |
+	-- -----------------
+	--
+	elseif n == 2 then
+		return {
+			tile(0, 0, col, 1, { r = "col" }),
+			tile(col, 0, 1 - col, 1, { l = "col" }),
+		}
+
+	-- three windows placed
+	--
+	-- _________________
+	-- |       |       |
+	-- |       |       |
+	-- |       |-------|
+	-- |       |       |
+	-- |       |       |
+	-- -----------------
+	--
+	elseif n == 3 then
+		return {
+			tile(0, 0, col, 1, { r = "col" }),
+			tile(col, 0, 1 - col, f.right_row, { l = "col", b = "right_row" }),
+			tile(col, f.right_row, 1 - col, 1 - f.right_row, { l = "col", t = "right_row" }),
+		}
+
+	-- four windows placed
+	--
+	-- _________________
+	-- |       |       |
+	-- |       |       |
+	-- |-------|-------|
+	-- |       |       |
+	-- |       |       |
+	-- -----------------
+	--
+	elseif n == 4 then
+		return {
+			tile(0, 0, col, f.left_row, { r = "col", b = "left_row" }),
+			tile(0, f.left_row, col, 1 - f.left_row, { r = "col", t = "left_row" }),
+			tile(col, 0, 1 - col, f.right_row, { l = "col", b = "right_row" }),
+			tile(col, f.right_row, 1 - col, 1 - f.right_row, { l = "col", t = "right_row" }),
+		}
+
+	-- five windows placed
+	--
+	-- ______________________
+	-- |    |       |       |
+	-- |    |       |       |
+	-- |----|       |-------|
+	-- |    |       |       |
+	-- |    |       |       |
+	-- ----------------------
+	--
+	elseif n == 5 then
+		return {
+			tile(0, 0, side, f.left_row, { r = "side", b = "left_row" }),
+			tile(0, f.left_row, side, 1 - f.left_row, { r = "side", t = "left_row" }),
+			tile(side, 0, middle, 1, { l = "side", r = "-right" }),
+			tile(side + middle, 0, right, f.right_row, { l = "-right", b = "right_row" }),
+			tile(side + middle, f.right_row, right, 1 - f.right_row, { l = "-right", t = "right_row" }),
+		}
+
+	-- six windows placed
+	--
+	-- ______________________
+	-- |    |       |       |
+	-- |    |       |       |
+	-- |----|-------|-------|
+	-- |    |       |       |
+	-- |    |       |       |
+	-- ----------------------
+	--
+	elseif n == 6 then
+		return {
+			tile(0, 0, side, f.left_row, { r = "side", b = "left_row" }),
+			tile(0, f.left_row, side, 1 - f.left_row, { r = "side", t = "left_row" }),
+			tile(side, 0, middle, f.mid_row, { l = "side", r = "-right", b = "mid_row" }),
+			tile(side, f.mid_row, middle, 1 - f.mid_row, { l = "side", r = "-right", t = "mid_row" }),
+			tile(side + middle, 0, right, f.right_row, { l = "-right", b = "right_row" }),
+			tile(side + middle, f.right_row, right, 1 - f.right_row, { l = "-right", t = "right_row" }),
+		}
+	end
+	return nil
+end
+
+-- checks that every column and row keeps a usable size
+local function valid(f)
+	for _, v in pairs(f) do
+		if v < MIN_FRACTION or v > 1 - MIN_FRACTION then
+			return false
+		end
+	end
+	if f.side and 1 - f.side - f.right < MIN_FRACTION then
+		return false
+	end
+	return true
+end
+
+local function copy(f)
+	local result = {}
+	for k, v in pairs(f) do
+		result[k] = v
+	end
+	return result
+end
+
+-- moves the edge described by spec to pos (fraction of the area)
+local function set_edge(f, spec, pos)
+	if spec:sub(1, 1) == "-" then
+		f[spec:sub(2)] = 1 - pos
+	else
+		f[spec] = pos
+	end
+end
+
+local function edge_pos(f, spec)
+	if spec:sub(1, 1) == "-" then
+		return 1 - f[spec:sub(2)]
+	end
+	return f[spec]
+end
+
+-- the arrow moves the edge on its side, or the opposite edge if that side is the screen border
+local MOVES = {
+	left = { "l", "r", -1 },
+	right = { "r", "l", 1 },
+	up = { "t", "b", -1 },
+	down = { "b", "t", 1 },
+}
+
+local function move_edge(f, t, direction, step)
+	local move = MOVES[direction]
+	local spec = t.edges[move[1]] or t.edges[move[2]]
+	if spec then
+		set_edge(f, spec, edge_pos(f, spec) + move[3] * step)
+	end
+end
+
+-- the edge being dragged with the mouse: { key, x = spec, y = spec }
+local drag = nil
+
+-- picks the edges of the tile under the cursor (fx, fy as fractions) to drag
+-- "border": only edges within GRAB_DISTANCE, "nearest": the closer edge of each axis
+local function grab_edges(tiles, fx, fy, area, mode)
+	for _, t in ipairs(tiles) do
+		local box = t.box
+		if fx >= box.x and fx <= box.x + box.w and fy >= box.y and fy <= box.y + box.h then
+			local edges = t.edges
+			if mode == "nearest" then
+				local x = fx < box.x + box.w / 2 and (edges.l or edges.r) or (edges.r or edges.l)
+				local y = fy < box.y + box.h / 2 and (edges.t or edges.b) or (edges.b or edges.t)
+				return x, y
 			end
-		-- if there are two windows to be placed
-		else
-			if ctx.targets[1] then
-				ctx.targets[1]:place({ x = area.x, y = area.y, w = area.w * 0.33, h = area.h })
+
+			local x, y
+			if edges.l and (fx - box.x) * area.w <= GRAB_DISTANCE then
+				x = edges.l
+			elseif edges.r and (box.x + box.w - fx) * area.w <= GRAB_DISTANCE then
+				x = edges.r
+			end
+			if edges.t and (fy - box.y) * area.h <= GRAB_DISTANCE then
+				y = edges.t
+			elseif edges.b and (box.y + box.h - fy) * area.h <= GRAB_DISTANCE then
+				y = edges.b
+			end
+			return x, y
+		end
+	end
+end
+
+-- applies change to the fractions, keeps the old ones if the result is unusable
+local function try_change(f, change)
+	local backup = copy(f)
+	change()
+	if not valid(f) then
+		for k, v in pairs(backup) do
+			f[k] = v
+		end
+	end
+end
+
+local function register(name)
+	hl.layout.register(name, {
+		recalculate = function(ctx)
+			local area = ctx.area
+			local n = #ctx.targets
+
+			-- if no window is added, then just ignore
+			if n == 0 then
+				return
 			end
 
-			local right_width = area.w * 0.67
-			local right_x = area.x + (area.w * 0.33)
+			local tiles = LAYOUTS[name](get_fractions(name, ctx), n)
+			if not tiles then
+				hl.notification.create({
+					text = "Layout Function not Implemented Yet",
+					duration = 2000,
+					icon = "INFO",
+					font_size = 35,
+				})
+				return
+			end
 
-			local num_remaining = num_windows - 1
-			local window_height = area.h / num_remaining
-
-			for i = 2, num_windows do
+			for i, t in ipairs(tiles) do
 				if ctx.targets[i] then
 					ctx.targets[i]:place({
-						x = right_x,
-						y = area.y + (window_height * (i - 2)),
-						w = right_width,
-						h = window_height,
+						x = area.x + area.w * t.box.x,
+						y = area.y + area.h * t.box.y,
+						w = area.w * t.box.w,
+						h = area.h * t.box.h,
 					})
 				end
 			end
+		end,
+
+		layout_msg = function(ctx, msg)
+			-- grab / drag come from every mouse click, so having nothing to
+			-- grab is not an error (a rejected message raises a lua error)
+			local is_mouse = msg:match("^grab%s") or msg:match("^drag%s")
+			local n = #ctx.targets
+			if n == 0 then
+				return is_mouse and true or false
+			end
+			local f = get_fractions(name, ctx)
+
+			if msg == "reset" then
+				for k, v in pairs(DEFAULTS[name]) do
+					f[k] = v
+				end
+				return true
+			end
+
+			local tiles = LAYOUTS[name](f, n)
+			if not tiles then
+				return is_mouse and true or false
+			end
+
+			local key = name .. ":" .. workspace_key(ctx)
+			local area = ctx.area
+
+			local mode, gx, gy = msg:match("^grab%s+(%a+)%s+(-?[%d%.]+)%s+(-?[%d%.]+)$")
+			if mode then
+				local x, y = grab_edges(tiles, (gx - area.x) / area.w, (gy - area.y) / area.h, area, mode)
+				if x or y then
+					drag = { key = key, x = x, y = y }
+				end
+				return true
+			end
+
+			local dx, dy = msg:match("^drag%s+(-?[%d%.]+)%s+(-?[%d%.]+)$")
+			if dx then
+				if not drag or drag.key ~= key then
+					return true
+				end
+				try_change(f, function()
+					if drag.x then
+						set_edge(f, drag.x, (dx - area.x) / area.w)
+					end
+					if drag.y then
+						set_edge(f, drag.y, (dy - area.y) / area.h)
+					end
+				end)
+				return true
+			end
+
+			local direction, step = msg:match("^move%s+(%a+)%s+([%d%.]+)$")
+			step = tonumber(step)
+			if not MOVES[direction] or not step then
+				return "usage: move left|right|up|down <step> | reset"
+			end
+
+			-- find the focused tile
+			for i, target in ipairs(ctx.targets) do
+				if target.window and target.window.active and tiles[i] then
+					try_change(f, function()
+						move_edge(f, tiles[i], direction, step)
+					end)
+					return true
+				end
+			end
+			return false
+		end,
+	})
+end
+
+register("split_33_67")
+register("6_zones")
+
+-- mouse dragging: grab an edge under the cursor, then follow the cursor until released
+local drag_timer = nil
+
+local function stop_drag()
+	if drag_timer then
+		drag_timer:set_enabled(false)
+		drag_timer = nil
+	end
+	drag = nil
+end
+
+-- mode: "border" (only the line between two tiles) or "nearest" (closest edges of the tile)
+local function start_drag(mode)
+	stop_drag()
+	local pos = hl.get_cursor_pos()
+	if not pos then
+		return
+	end
+	-- pcall: the message is rejected when the focused workspace has no lua layout
+	pcall(hl.dispatch, hl.dsp.layout(string.format("grab %s %.1f %.1f", mode, pos.x, pos.y)))
+	if not drag then
+		return
+	end
+
+	local last_x, last_y = pos.x, pos.y
+	drag_timer = hl.timer(function()
+		local cursor = hl.get_cursor_pos()
+		if cursor and (cursor.x ~= last_x or cursor.y ~= last_y) then
+			last_x, last_y = cursor.x, cursor.y
+			pcall(hl.dispatch, hl.dsp.layout(string.format("drag %.1f %.1f", cursor.x, cursor.y)))
 		end
-	end,
-})
+	end, { timeout = 16, type = "repeat" })
+end
 
-hl.layout.register("6_zones", {
-	recalculate = function(ctx)
-		local area = ctx.area
-		local num_windows = #ctx.targets
-
-		local small_fac = 0.22
-		local big_fac = (1 - small_fac) / 2
-
-		local left = area.x
-		local middle_h = left + (area.w * small_fac)
-		local right = middle_h + (area.w * big_fac)
-		local bottom = area.y
-		local top = bottom + (area.h * 0.5)
-
-		local half_height = area.h * 0.5
-		local half_width = area.w * 0.5
-
-		-- no window placed
-		if num_windows == 0 then
-			return
-
-		-- single window placed
-		elseif num_windows == 1 then
-			if ctx.targets[1] then
-				ctx.targets[1]:place({ x = area.x, y = area.y, w = area.w, h = area.h })
-			end
-
-		-- two windows placed
-		--
-		-- _________________
-		-- |       |       |
-		-- |       |	   |
-		-- |       |	   |
-		-- |       | 	   |
-		-- -----------------
-		--
-		elseif num_windows == 2 then
-			if ctx.targets[1] then
-				ctx.targets[1]:place({ x = area.x, y = area.y, w = area.w * 0.5, h = area.h })
-			end
-
-			if ctx.targets[2] then
-				ctx.targets[2]:place({ x = area.x + (area.w * 0.5), y = area.y, w = area.w * 0.5, h = area.h })
-			end
-
-		-- three windows placed
-		--
-		-- _________________
-		-- |       |       |
-		-- |       |	   |
-		-- |       |-------|
-		-- |       |	   |
-		-- |       | 	   |
-		-- -----------------
-		--
-		elseif num_windows == 3 then
-			if ctx.targets[1] then
-				ctx.targets[1]:place({ x = area.x, y = area.y, w = area.w * 0.5, h = area.h })
-			end
-
-			if ctx.targets[2] then
-				ctx.targets[2]:place({ x = area.x + (area.w * 0.5), y = area.y, w = area.w * 0.5, h = area.h * 0.5 })
-			end
-
-			if ctx.targets[3] then
-				ctx.targets[3]:place({
-					x = area.x + (area.w * 0.5),
-					y = area.y + (area.h * 0.5),
-					w = area.w * 0.5,
-					h = area.h * 0.5,
-				})
-			end
-
-		-- four windows placed
-		--
-		-- _________________
-		-- |       |       |
-		-- |       |	   |
-		-- |-------|-------|
-		-- |       |	   |
-		-- |       | 	   |
-		-- -----------------
-		--
-		elseif num_windows == 4 then
-			if ctx.targets[1] then
-				ctx.targets[1]:place({ x = area.x, y = area.y, w = area.w * 0.5, h = area.h * 0.5 })
-			end
-
-			if ctx.targets[2] then
-				ctx.targets[2]:place({ x = area.x, y = area.y + (area.h * 0.5), w = area.w * 0.5, h = area.h * 0.5 })
-			end
-
-			if ctx.targets[3] then
-				ctx.targets[3]:place({ x = area.x + (area.w * 0.5), y = area.y, w = area.w * 0.5, h = area.h * 0.5 })
-			end
-
-			if ctx.targets[4] then
-				ctx.targets[4]:place({
-					x = area.x + (area.w * 0.5),
-					y = area.y + (area.h * 0.5),
-					w = area.w * 0.5,
-					h = area.h * 0.5,
-				})
-			end
-
-		-- five windows placed
-		--
-		-- ______________________
-		-- |    |       |       |
-		-- |    |       |       |
-		-- |----|       |-------|
-		-- |    |       |       |
-		-- |    |       |       |
-		-- ----------------------
-		--
-		elseif num_windows == 5 then
-			if ctx.targets[1] then
-				ctx.targets[1]:place({
-					x = left,
-					y = bottom,
-					w = area.w * small_fac,
-					h = area.h * 0.5,
-				})
-			end
-
-			if ctx.targets[2] then
-				ctx.targets[2]:place({
-					x = left,
-					y = top,
-					w = area.w * small_fac,
-					h = area.h * 0.5,
-				})
-			end
-
-			if ctx.targets[3] then
-				ctx.targets[3]:place({
-					x = middle_h,
-					y = area.y,
-					w = area.w * big_fac,
-					h = area.h,
-				})
-			end
-
-			if ctx.targets[4] then
-				ctx.targets[4]:place({
-					x = right,
-					y = bottom,
-					w = area.w * big_fac,
-					h = area.h * 0.5,
-				})
-			end
-
-			if ctx.targets[5] then
-				ctx.targets[5]:place({
-					x = right,
-					y = top,
-					w = area.w * big_fac,
-					h = area.h * 0.5,
-				})
-			end
-		elseif num_windows == 6 then
-			if ctx.targets[1] then
-				ctx.targets[1]:place({
-					x = left,
-					y = bottom,
-					w = area.w * small_fac,
-					h = area.h * 0.5,
-				})
-			end
-
-			if ctx.targets[2] then
-				ctx.targets[2]:place({
-					x = left,
-					y = top,
-					w = area.w * small_fac,
-					h = area.h * 0.5,
-				})
-			end
-
-			if ctx.targets[3] then
-				ctx.targets[3]:place({
-					x = middle_h,
-					y = area.y,
-					w = area.w * big_fac,
-					h = area.h * 0.5,
-				})
-			end
-
-			if ctx.targets[4] then
-				ctx.targets[4]:place({
-					x = middle_h,
-					y = area.y + (area.h * 0.5),
-					w = area.w * big_fac,
-					h = area.h * 0.5,
-				})
-			end
-
-			if ctx.targets[5] then
-				ctx.targets[5]:place({
-					x = right,
-					y = bottom,
-					w = area.w * big_fac,
-					h = area.h * 0.5,
-				})
-			end
-
-			if ctx.targets[6] then
-				ctx.targets[6]:place({
-					x = right,
-					y = top,
-					w = area.w * big_fac,
-					h = area.h * 0.5,
-				})
-			end
-		else
-			hl.notification.create({
-				text = "Layout Function not Implemented Yet",
-				duration = 2000,
-				icon = "INFO",
-				font_size = 35,
-			})
-		end
-	end,
-})
+return {
+	start_drag = start_drag,
+	stop_drag = stop_drag,
+}
