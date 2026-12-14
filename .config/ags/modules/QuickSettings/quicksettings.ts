@@ -9,6 +9,7 @@ import AstalWp from "gi://AstalWp";
 import GObject from "gnim/gobject";
 import Pango from "gi://Pango?version=1.0";
 import Island from "../island";
+import IconLabel, { iconButton } from "../iconLabel";
 import { toggleSettings } from "../Settings/settings";
 import { HueMenu } from "../Hue/hue";
 import { AudioDevices, BluetoothDevices, audioNames, endpointName } from "./devices";
@@ -69,7 +70,7 @@ class Tile {
 class EndpointSlider {
     public box: Gtk.Box
     public pill: Gtk.Button
-    private icon: Gtk.Button
+    private icon: Gtk.Button & { icon: IconLabel }
     private scale: Gtk.Scale
     private value: Gtk.Label
     private pillLabel: Gtk.Label
@@ -79,7 +80,7 @@ class EndpointSlider {
 
     constructor(private kind: "speaker" | "microphone", private onChange: () => void) {
         this.box = new Gtk.Box({ spacing: 10, cssClasses: ["qs-slider-row"] });
-        this.icon = new Gtk.Button({ cssClasses: ["qs-slider-icon"], tooltipText: "Mute" });
+        this.icon = iconButton("", { cssClasses: ["qs-slider-icon"], tooltipText: "Mute" });
         this.scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 100, 1);
         this.scale.set_hexpand(true);
         this.scale.add_css_class("qs-scale");
@@ -134,7 +135,7 @@ class EndpointSlider {
         } finally {
             this.updating = false;
         }
-        this.icon.set_label(this.kind === "speaker" ? volumeIcon(volume, mute) : (mute ? "󰍭" : "󰍬"));
+        this.icon.icon.set_label(this.kind === "speaker" ? volumeIcon(volume, mute) : (mute ? "󰍭" : "󰍬"));
         this.value.set_label(percent(volume));
         this.pillLabel.set_label(endpointName(endpoint));
         if (mute) {
@@ -166,9 +167,21 @@ export default class QuickSettings extends Island {
     private outputs: AudioDevices
     private inputs: AudioDevices
     private hueMenu: HueMenu
+    private islandParts: Gtk.Box
+    private islandWifi = new IconLabel()
+    private islandBt = new IconLabel()
+    private islandVolume = new IconLabel()
+    private islandPercent = new IconLabel()
 
     constructor() {
         super("");
+        // one label per part instead of glyphs joined by spaces: each icon is
+        // centred by what it draws (the speaker glyphs keep room for waves on
+        // the right), the gaps come from the CSS (.qs-island)
+        this.islandLabel.set_visible(false);
+        this.islandParts = new Gtk.Box({ cssClasses: ["qs-island"] });
+        for (const part of [this.islandWifi, this.islandBt, this.islandVolume, this.islandPercent]) this.islandParts.append(part);
+        this.append(this.islandParts);
         this.popover!.set_halign(Gtk.Align.END);
         this.popoverBox!.add_css_class("qs-panel");
         // the rename entries need keyboard input
@@ -291,7 +304,7 @@ export default class QuickSettings extends Island {
 
         const header = new Gtk.Box({ spacing: 6 });
         header.append(new Gtk.Label({ label: "Quick settings", cssClasses: ["qs-title"], hexpand: true, xalign: 0 }));
-        const gear = new Gtk.Button({ label: "\u{F0493}", tooltipText: "Settings", cssClasses: ["qs-power"] });
+        const gear = iconButton("\u{F0493}", { tooltipText: "Settings", cssClasses: ["qs-power"] });
         gear.connect("clicked", () => {
             this.popover!.popdown();
             toggleSettings();
@@ -343,7 +356,7 @@ export default class QuickSettings extends Island {
 
     // hold: the command only runs after the button was held for HOLD_TIME
     private powerButton(icon: string, tooltip: string, cmd: string, hold: boolean): Gtk.Button {
-        const button = new Gtk.Button({ label: icon, tooltipText: tooltip, cssClasses: ["qs-power"] });
+        const button = iconButton(icon, { tooltipText: tooltip, cssClasses: ["qs-power"] });
         const run = () => {
             this.popover!.popdown();
             execAsync(["bash", "-c", cmd]).catch(err => print(tooltip, "failed:", err));
@@ -420,16 +433,20 @@ export default class QuickSettings extends Island {
         const device = wifiDevice();
         if (getSettings().showWifi && device) {
             wifi = device.get_enabled() ? (device.get_ssid() ? strengthIcon(device.get_strength()) : "󰤯") : WIFI_OFF;
-            wifi += "  ";
         }
         let bt = "";
         if (bluetooth.get_is_powered()) {
-            bt = bluetooth.get_is_connected() ? "󰂱  " : "󰂯  ";
+            bt = bluetooth.get_is_connected() ? "󰂱" : "󰂯";
         }
         const speaker = this.speaker.current;
         const volume = speaker?.get_volume() ?? 0;
         const mute = speaker?.get_mute() ?? true;
-        this.islandLabel.set_label(`${wifi}${bt}${volumeIcon(volume, mute)}  ${percent(volume)}`);
+        this.islandWifi.set_label(wifi);
+        this.islandWifi.set_visible(wifi !== "");
+        this.islandBt.set_label(bt);
+        this.islandBt.set_visible(bt !== "");
+        this.islandVolume.set_label(volumeIcon(volume, mute));
+        this.islandPercent.set_label(percent(volume));
     }
 }
 

@@ -18,6 +18,7 @@ import GLib from "gi://GLib?version=2.0";
 import Pango from "gi://Pango?version=1.0";
 import GObject from "gnim/gobject";
 import Island from "../island";
+import IconLabel, { iconButton } from "../iconLabel";
 import { getMainMonitor } from "../mainMonitor";
 
 // how long a popup stays when the app doesn't say
@@ -126,7 +127,7 @@ function buildCard(n: Notifd.Notification, kind: "popup" | "panel", onClick: () 
         ellipsize: Pango.EllipsizeMode.END,
     }));
     header.append(new Gtk.Label({ label: timeText(n.get_time()), cssClasses: ["nt-time"] }));
-    const close = new Gtk.Button({ label: "󰅖", cssClasses: ["nt-close"], tooltipText: "Close" });
+    const close = iconButton("󰅖", { cssClasses: ["nt-close"], tooltipText: "Close" });
     close.connect("clicked", () => n.dismiss());
     header.append(close);
     card.append(header);
@@ -333,7 +334,7 @@ class Popups {
 export default class Notifications extends Island {
     private list: Gtk.Box
     private empty: Gtk.Box
-    private dndButton: Gtk.Button
+    private dndButton: Gtk.Button & { icon: IconLabel }
     private clearButton: Gtk.Button
 
     constructor() {
@@ -348,7 +349,7 @@ export default class Notifications extends Island {
         this.clearButton.connect("clicked", () => {
             for (const n of notifd.get_notifications()) n.dismiss();
         });
-        this.dndButton = new Gtk.Button({ cssClasses: ["qs-power"] });
+        this.dndButton = iconButton("", { cssClasses: ["qs-power"] });
         this.dndButton.connect("clicked", () => notifd.set_dont_disturb(!notifd.get_dont_disturb()));
         header.append(this.clearButton);
         header.append(this.dndButton);
@@ -383,7 +384,7 @@ export default class Notifications extends Island {
 
         this.islandLabel.set_label(`${dnd ? ICON_BELL_DND : ICON_BELL}${count > 0 ? `  ${count}` : ""}`);
         this.set_tooltip_text(dnd ? "Do Not Disturb is on" : `${count} notification${count === 1 ? "" : "s"}`);
-        this.dndButton.set_label(dnd ? ICON_BELL_DND : ICON_BELL);
+        this.dndButton.icon.set_label(dnd ? ICON_BELL_DND : ICON_BELL);
         this.dndButton.set_tooltip_text(dnd ? "Do Not Disturb: on" : "Do Not Disturb: off");
         if (dnd) {
             this.dndButton.add_css_class("nt-dnd-on");

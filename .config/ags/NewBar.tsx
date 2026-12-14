@@ -29,6 +29,7 @@ export default function Bar({ gdkmonitor }: { gdkmonitor: Gdk.Monitor | Accessor
         win = self
       }}
       visible namespace="bar"
+      application={app}
       gdkmonitor={gdkmonitor}
       exclusivity={Astal.Exclusivity.EXCLUSIVE}
       anchor={TOP | LEFT | RIGHT}>

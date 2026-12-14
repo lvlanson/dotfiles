@@ -3,6 +3,7 @@ import GLib from "gi://GLib?version=2.0";
 import Gtk from "gi://Gtk?version=4.0";
 import GObject from "gnim/gobject";
 import { execAsync } from "ags/process";
+import { iconButton } from "../iconLabel";
 
 // shows the workspaces in use, one group per monitor (left to right),
 // the focused workspace glows, the ones shown on the other monitors are highlighted
@@ -125,8 +126,8 @@ export default class Workspaces extends Gtk.Box {
             classes.push("workspace-empty");
         }
 
-        const button = new Gtk.Button({
-            label: name,
+        // the number centred by what it draws: a "1" is narrow and off to one side of its box
+        const button = iconButton(name, {
             cssClasses: classes,
             tooltipText: `Workspace ${id}`,
         });

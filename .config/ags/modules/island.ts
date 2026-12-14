@@ -2,17 +2,19 @@ import { Gtk } from "ags/gtk4";
 import GLib from "gi://GLib?version=2.0";
 import Gtk4LayerShell from "gi://Gtk4LayerShell?version=1.0";
 import GObject from "gnim/gobject";
+import IconLabel from "./iconLabel";
 
 export default class Island extends Gtk.Box {
   protected popover: Gtk.Popover | null = null
   protected popoverBox: Gtk.Box | null = null
-  protected islandLabel: Gtk.Label
+  protected islandLabel: IconLabel
 
   constructor(label: string, hasPopover: boolean = true, props?: Partial<Gtk.Box.ConstructorProps>) {
     super(props);
     this.add_css_class("hoverable");
 
-    this.islandLabel = new Gtk.Label({ label: label });
+    // centred by what it draws, see iconLabel.ts
+    this.islandLabel = new IconLabel(label);
     this.append(this.islandLabel);
 
     if (hasPopover) {

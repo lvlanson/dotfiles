@@ -6,6 +6,7 @@ import { execAsync } from "ags/process";
 import AstalNetwork from "gi://AstalNetwork?version=0.1";
 import Pango from "gi://Pango?version=1.0";
 import GObject from "gnim/gobject";
+import { iconButton } from "../iconLabel";
 
 export const network = AstalNetwork.get_default();
 
@@ -169,7 +170,7 @@ export class WifiNetworks extends Gtk.Box {
         if (ap.get_requires_password()) box.append(new Gtk.Label({ label: "󰌾", cssClasses: ["qs-value"], tooltipText: "Secured" }));
 
         if (saved) {
-            const forget = new Gtk.Button({ label: "󰆴", tooltipText: "Forget this network", cssClasses: ["qs-small-button"], valign: Gtk.Align.CENTER });
+            const forget = iconButton("󰆴", { tooltipText: "Forget this network", cssClasses: ["qs-small-button"], valign: Gtk.Align.CENTER });
             forget.connect("clicked", () => this.forget(ap));
             box.append(forget);
         }
