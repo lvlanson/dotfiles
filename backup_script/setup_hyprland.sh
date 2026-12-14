@@ -95,7 +95,16 @@ step_aur() {
         rm -rf "$tmp"
     fi
     echo "== installing AUR packages"
-    paru -S --needed --noconfirm "${ags_aur[@]}" "${aur_packages[@]}"
+    # one at a time, so a package that fails to build doesn't take the others with it
+    local pkg failed=()
+    for pkg in "${ags_aur[@]}" "${aur_packages[@]}"; do
+        paru -S --needed --noconfirm "$pkg" || failed+=("$pkg")
+    done
+    if [ ${#failed[@]} -gt 0 ]; then
+        echo "   WARNING: these AUR packages failed: ${failed[*]}" >&2
+        echo "   retry one with: paru -S ${failed[0]}" >&2
+        return 1
+    fi
 }
 
 step_flatpak() {
@@ -157,10 +166,13 @@ step_services() {
         "$HOME/.config/systemd/user/hypridle.service.d/settings.conf"
     systemctl --user daemon-reload
     systemctl --user enable --now hypridle.service
+    # elephant and mullvad come from the AUR: if their build failed, warn and go on
     elephant service enable || true
-    systemctl --user enable --now elephant.service
+    systemctl --user enable --now elephant.service ||
+        echo "   WARNING: elephant.service not enabled (is elephant installed?)" >&2
     sudo systemctl enable bluetooth.service
-    sudo systemctl enable mullvad-daemon.service
+    sudo systemctl enable mullvad-daemon.service ||
+        echo "   WARNING: mullvad-daemon.service not enabled (is mullvad-vpn-bin installed?)" >&2
     sudo systemctl enable --now power-profiles-daemon.service
 }
 
@@ -263,9 +275,25 @@ for step in "$@"; do
         exit 1
     fi
 done
+# a failed step is reported and the next one still runs. Each step runs in a
+# subshell outside any `if`, so `set -e` still stops a step at its first error.
+failed_steps=()
 for step in "$@"; do
-    "step_$step"
+    set +e
+    (set -e; "step_$step")
+    rc=$?
+    set -e
+    if [ $rc -ne 0 ]; then
+        echo "!! step '$step' failed (exit $rc), continuing with the next step" >&2
+        failed_steps+=("$step")
+    fi
 done
+
+if [ ${#failed_steps[@]} -gt 0 ]; then
+    echo "== finished with errors in: ${failed_steps[*]}" >&2
+    echo "   fix the error above, then run only those again: $0 ${failed_steps[*]}" >&2
+    exit 1
+fi
 
 echo "== done. Log in to Hyprland from sddm; after a Hyprland update run"
 echo "   bash ~/.config/hypr/scripts/update-plugins.sh"
