@@ -1,0 +1,43 @@
+@use "../../variables";
+
+.workspace-button {
+  all: unset;
+  min-width: 22px;
+  padding: 1px 4px;
+  border-radius: 999px;
+  font-weight: bold;
+  color: rgba(255, 255, 255, 0.55);
+  transition: background-color variables.$animation-speed ease-in,
+    box-shadow variables.$animation-speed ease-in,
+    color variables.$animation-speed ease-in;
+}
+
+.workspace-button label {
+  min-width: 14px;
+}
+
+.workspace-button:hover {
+  background-color: variables.$bg-hover-color;
+  color: variables.$fg-color;
+}
+
+// shown on a monitor that is not focused
+.workspace-visible {
+  color: variables.$fg-color;
+}
+
+// the workspace with the keyboard focus
+.workspace-focused {
+  color: variables.$fg-color;
+  box-shadow: 0 0 4px 1px variables.$highlight-color;
+}
+
+// visible but without windows
+.workspace-empty:not(.workspace-focused) {
+  color: rgba(255, 255, 255, 0.3);
+}
+
+.workspace-separator {
+  color: rgba(255, 255, 255, 0.3);
+  margin: 0 4px;
+}

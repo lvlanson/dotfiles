@@ -13,12 +13,12 @@ const hueServiceStates = {
     light: "light",
 }
 
-export default class Hue extends Gtk.Box {
+// the hue menu: bridge discovery, pairing and one control per zone,
+// used as the Lights page of the quick settings panel (or in the Hue island below)
+export class HueMenu extends Gtk.Box {
     private errorLabel: Gtk.Label
     private countDownLabel: Gtk.Label
-    private popover: Gtk.Popover
     private hueService: HueService
-    private popoverBox: Gtk.Box
     private discoverMenu: Gtk.Box
     private lightMenu: Gtk.Box
     private pairingMenu: Gtk.Box
@@ -29,49 +29,31 @@ export default class Hue extends Gtk.Box {
 
     constructor() {
         super({
-            vexpand: false,
-            hexpand: false,
-            cssClasses: ["hoverable", "hue"],
+            orientation: Gtk.Orientation.VERTICAL,
+            cssClasses: ["hue-menu"],
         });
-
-        // setup island widgets
-        const iconLabel = new Gtk.Label({ label: "" });
-        this.append(iconLabel);
 
         // setup menu widgets
         const boxOptions = {
             orientation: Gtk.Orientation.VERTICAL,
-            halign: Gtk.Align.CENTER,
+            spacing: 10,
         }
         this.menuStack = new Gtk.Stack({
             vhomogeneous: false,
             hhomogeneous: false,
             interpolateSize: true,
         });
-        this.errorLabel = new Gtk.Label();
+        this.errorLabel = new Gtk.Label({ wrap: true, cssClasses: ["hue-error"] });
         this.discoverMenu = new Gtk.Box(boxOptions);
         this.lightMenu = new Gtk.Box(boxOptions);
         this.pairingMenu = new Gtk.Box(boxOptions);
         this.countDownLabel = new Gtk.Label();
 
-
-        // setup popover
-        this.popover = new Gtk.Popover({
-            hasArrow: false
-        });
-        this.popover.set_parent(this);
-        this.popoverBox = new Gtk.Box({
-            orientation: Gtk.Orientation.VERTICAL,
-            halign: Gtk.Align.CENTER,
-            cssClasses: ["popover-box"],
-        });
-        this.popover.set_child(this.popoverBox);
-
-        // fill menu and popoverBox
+        // fill menu
         this.menuStack.add_named(this.discoverMenu, hueServiceStates.discover);
         this.menuStack.add_named(this.lightMenu, hueServiceStates.light);
         this.menuStack.add_named(this.pairingMenu, hueServiceStates.pairing);
-        this.popoverBox.append(this.menuStack);
+        this.append(this.menuStack);
 
         // build menus
         this.buildDiscoveryMenu();
@@ -81,6 +63,7 @@ export default class Hue extends Gtk.Box {
         this.hueService = new HueService();
         this.hueService.init().then(_ => {
             this.buildLightMenu();
+            this.refresh();
         }).catch(err => {
             const error = err as Error;
             this.showError("huerservice init", error);
@@ -88,30 +71,35 @@ export default class Hue extends Gtk.Box {
 
         // setup hueService events received from stream
         this.hueService.connect("brightness-update", (_, val, zoneName) => {
-            this.updatingWidgets = true;
-            this.zoneControls[zoneName].setBrightnessSlider(val);
-            this.updatingWidgets = false;
+            // events can arrive before the light menu is built
+            this.zoneControls[zoneName]?.setBrightnessSlider(val);
         });
         this.hueService.connect("on-update", async (_, on, zoneName) => {
-            this.updatingWidgets = true;
-            this.zoneControls[zoneName].setOnToggle(on);
-            const brightness = Number.parseInt((await this.hueService.getBrightness(zoneName)).toFixed(0));
-            this.zoneControls[zoneName].setBrightnessSlider(brightness);
-            this.updatingWidgets = false;
-        })
-
-        // setup reactivity
-        const gesture = new Gtk.GestureClick();
-        gesture.connect("pressed", () => {
-            if (this.popover) {
-                this.popover.popup();
-                this.updateMenu();
+            this.emitSummary();
+            const zoneControl = this.zoneControls[zoneName];
+            if (!zoneControl) {
+                return;
             }
-        });
-        this.add_controller(gesture);
+            // only guard the synchronous toggle update, never across an await,
+            // otherwise a failed request leaves the flag stuck and blocks all user input
+            this.updatingWidgets = true;
+            try {
+                zoneControl.setOnToggle(on);
+            } finally {
+                this.updatingWidgets = false;
+            }
+            zoneControl.sliderActive(on);
+            try {
+                const brightness = Number.parseInt((await this.hueService.getBrightness(zoneName)).toFixed(0));
+                zoneControl.setBrightnessSlider(brightness);
+            } catch (err) {
+                this.showError("Brightness update", err as Error);
+            }
+        })
     }
 
-    private updateMenu() {
+    // shows the zones once paired, the discovery otherwise
+    public refresh() {
         if (this.hueService.ready) {
             this.menuStack.set_visible_child_name(hueServiceStates.light);
         } else {
@@ -119,10 +107,20 @@ export default class Hue extends Gtk.Box {
         }
     }
 
+    // tells listeners how many zones are on: "summary" (on, total), total -1 = not paired
+    private emitSummary() {
+        if (!this.hueService.ready) {
+            this.emit("summary", 0, -1);
+            return;
+        }
+        const zones = Object.values(this.hueService.zones);
+        this.emit("summary", zones.filter(zone => zone.on).length, zones.length);
+    }
+
     // disoveryMenu for discovering hue-bridge IP
     private buildDiscoveryMenu() {
-        let discoverLabel = new Gtk.Label({ label: "Start Discovery" });
-        let discoverBtn = new Gtk.Button({ label: "Start", marginBottom: 0, marginTop: 0, marginStart: 0, marginEnd: 0 });
+        let discoverLabel = new Gtk.Label({ label: "No Hue bridge paired" });
+        let discoverBtn = new Gtk.Button({ label: "Search for bridge", cssClasses: ["qs-pill"] });
         discoverBtn.connect("clicked", async () => this.discover(discoverBtn));
 
         this.discoverMenu.append(discoverLabel);
@@ -130,6 +128,15 @@ export default class Hue extends Gtk.Box {
     }
 
     private buildLightMenu() {
+        // the menu is rebuilt after re-pairing, so drop any old controls first
+        let child = this.lightMenu.get_first_child();
+        while (child) {
+            const next = child.get_next_sibling();
+            this.lightMenu.remove(child);
+            child = next;
+        }
+        this.zoneControls = {};
+
         this.hueService.queryZones().then((_zones) => {
             Object.keys(_zones).forEach((zone) => {
                 const zoneControl = new HueZoneControl(
@@ -162,6 +169,7 @@ export default class Hue extends Gtk.Box {
                 });
                 this.lightMenu.append(zoneControl);
             });
+            this.emitSummary();
         }).catch((err) => {
             this.showError("Requesting Zones", err);
             return;
@@ -173,7 +181,7 @@ export default class Hue extends Gtk.Box {
     private buildPairingMenu() {
         this.countDownLabel.set_label("30 Sec");
         const label = new Gtk.Label({ label: "Press Hue Bridge Button" });
-        const abortButton = new Gtk.Button({ label: "Abort" });
+        const abortButton = new Gtk.Button({ label: "Abort", cssClasses: ["qs-pill"] });
         abortButton.connect("clicked", () => {
             this.hueService.cancelRequest();
             this.pairingInactive = true;
@@ -184,18 +192,18 @@ export default class Hue extends Gtk.Box {
         this.pairingMenu.append(abortButton);
     }
 
-    // show error message in the popover
+    // show error message in the menu
     private showError(source: string, error: Error) {
         const label = `At ${source} an error occured:\n${error.message}`;
         print(error.stack)
         this.errorLabel.set_label(label);
         if (!this.errorLabel.get_parent()) {
-            this.popoverBox.append(this.errorLabel);
+            this.append(this.errorLabel);
         }
         this.errorLabel.set_visible(true);
     }
 
-    // remove error message from the popover
+    // remove error message from the menu
     private clearError() {
         this.errorLabel.set_visible(false);
     }
@@ -211,11 +219,13 @@ export default class Hue extends Gtk.Box {
             this.menuStack.set_visible_child_name(hueServiceStates.pairing);
             await Promise.all([countDownTask, pairingTask]);
             this.clearError();
+            this.buildLightMenu();
         } catch (err) {
             const error = err as Error
             this.showError("discovery", error);
         } finally {
-            this.updateMenu();
+            discoverBtn.set_sensitive(true);
+            this.refresh();
             this.pairingInactive = false;
         }
     }
@@ -239,6 +249,32 @@ export default class Hue extends Gtk.Box {
         this.countDownLabel.set_label("30 Seconds");
     }
 
+}
+
+// stand-alone bar island with the hue menu in a popover
+export default class Hue extends Gtk.Box {
+    constructor() {
+        super({
+            vexpand: false,
+            hexpand: false,
+            cssClasses: ["hoverable", "hue"],
+        });
+        this.append(new Gtk.Label({ label: "󰌵" }));
+
+        const menu = new HueMenu();
+        const popover = new Gtk.Popover({ hasArrow: false });
+        const popoverBox = new Gtk.Box({ cssClasses: ["popover-box"] });
+        popoverBox.append(menu);
+        popover.set_child(popoverBox);
+        popover.set_parent(this);
+
+        const gesture = new Gtk.GestureClick();
+        gesture.connect("pressed", () => {
+            popover.popup();
+            menu.refresh();
+        });
+        this.add_controller(gesture);
+    }
 }
 
 class HueZoneControl extends Gtk.Box {
@@ -332,6 +368,15 @@ class HueZoneControl extends Gtk.Box {
         this.slider.set_sensitive(state);
     }
 }
+
+GObject.registerClass({
+    GTypeName: "HueMenuClass",
+    Signals: {
+        "summary": {
+            param_types: [GObject.TYPE_INT, GObject.TYPE_INT],
+        },
+    },
+}, HueMenu);
 
 GObject.registerClass({
     GTypeName: "HueClass",

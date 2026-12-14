@@ -25,7 +25,9 @@ export class HueConfigStore extends GObject.Object {
 
     constructor() {
         super();
-        this.file = Gio.File.new_for_path("./config/hue.json");
+        // bridge address and key are per machine and secret: kept out of the dotfiles
+        this.file = Gio.File.new_for_path(
+            GLib.build_filenamev([GLib.get_user_state_dir(), "ags", "hue.json"]));
         this._config = {};
     }
 
@@ -49,6 +51,7 @@ export class HueConfigStore extends GObject.Object {
     // writes the current _config to the hue config file
     public async write(): Promise<void> {
         const configString = JSON.stringify(this._config);
+        GLib.mkdir_with_parents(this.file.get_parent()!.get_path()!, 0o700);
         await this.file.replace_contents_async(
             new TextEncoder().encode(configString),
             null,
@@ -60,8 +63,8 @@ export class HueConfigStore extends GObject.Object {
     // updates the _config
     public update(key: keyof HueConfig, value: any): void {
         this._config[key] = value;
-        this.isIpKnown = key === "bridgeIp" ? true : false;
-        this.isKeyKnown = key === "key" ? true : false;
+        this.isIpKnown = !!this._config.bridgeIp;
+        this.isKeyKnown = !!this._config.key;
         if (this.isIpKnown && this.isKeyKnown) {
             this.emit("stream-data-available");
         }
@@ -90,6 +93,9 @@ export class HueService extends GObject.Object {
     private hueZones: HueZoneMap
     private eventCancellable: Gio.Cancellable | null = null
     private streamLoopActive: boolean = false
+    private networkChangedId: number = 0
+    private sleepSignalId: number = 0
+    private systemBus: Gio.DBusConnection | null = null
 
     constructor() {
         super();
@@ -105,6 +111,46 @@ export class HueService extends GObject.Object {
         this.requestCancelled = false;
         this.deviceType = "hyprlandshell";
         this.hueZones = {};
+        this.watchConnectionChanges();
+    }
+
+    // after suspend or a network change the stream's TCP connection may be dead
+    // without ever raising an error, so force a reconnect in those cases
+    private watchConnectionChanges(): void {
+        this.networkChangedId = Gio.NetworkMonitor.get_default().connect("network-changed", (_, available) => {
+            if (available) {
+                this.restartEventStream("network changed");
+            }
+        });
+
+        try {
+            this.systemBus = Gio.bus_get_sync(Gio.BusType.SYSTEM, null);
+            this.sleepSignalId = this.systemBus.signal_subscribe(
+                "org.freedesktop.login1",
+                "org.freedesktop.login1.Manager",
+                "PrepareForSleep",
+                "/org/freedesktop/login1",
+                null,
+                Gio.DBusSignalFlags.NONE,
+                (_conn, _sender, _path, _iface, _signal, params) => {
+                    const [goingToSleep] = params.deepUnpack() as [boolean];
+                    if (!goingToSleep) {
+                        this.restartEventStream("resumed from suspend");
+                    }
+                },
+            );
+        } catch (err) {
+            console.error("Could not watch logind for suspend/resume", err);
+        }
+    }
+
+    // drops the current stream connection; the stream loop then reconnects and resyncs
+    private restartEventStream(reason: string): void {
+        if (!this.streamLoopActive || !this.eventCancellable) {
+            return;
+        }
+        console.log(`Restarting Hue event stream: ${reason}`);
+        this.eventCancellable.cancel();
     }
 
     // initializer for the HueConfigStore
@@ -143,12 +189,21 @@ export class HueService extends GObject.Object {
         const timeout = 30_000;
         const interval = 500;
         const start = Date.now();
-        let address = this.buildAddress(HueRequestId.api);
-        let message = this.createMessage("POST", address);
-        message.connect("accept-certificate", (_message, certificate, _) => {
-            this.configStore.update("certPam", certificate.certificatePem);
-            this.configStore.write();
-        })
+        const address = this.buildAddress(HueRequestId.api);
+        // the bridge uses a self-signed certificate: trust it on first use and pin it,
+        // every retry message needs the handler, otherwise the TLS handshake fails
+        const createPairMessage = () => {
+            const message = this.createMessage("POST", address);
+            message.connect("accept-certificate", (_message, certificate, _) => {
+                if (this.configStore.config.certPam !== certificate.certificatePem) {
+                    this.configStore.update("certPam", certificate.certificatePem);
+                    this.configStore.write();
+                }
+                return true;
+            });
+            return message;
+        };
+        let message = createPairMessage();
         let hueResponse: Partial<HueSetupResponse> = { success: false };
 
         // 30 sec timer
@@ -157,7 +212,7 @@ export class HueService extends GObject.Object {
                 hueResponse = await this.pollKey(message);
                 break;
             } catch (err) {
-                message = this.createMessage("POST", `https://${this.configStore.config.bridgeIp}/api`);
+                message = createPairMessage();
                 // wait interval long for next polling
                 await sleep(interval);
             }
@@ -322,10 +377,7 @@ export class HueService extends GObject.Object {
             this.configStore.config.key!
         );
         message.connect("accept-certificate", (_message, certificate, _) => {
-            if (this.configStore.config.certPam !== certificate.certificatePem) {
-                throw new Error("Certificate Invalid");
-            }
-            return true;
+            return this.configStore.config.certPam === certificate.certificatePem;
         });
         return this.sendMessage(message);
     }
@@ -346,9 +398,36 @@ export class HueService extends GObject.Object {
         return brightness;
     }
 
+    // re-fetches all grouped lights and emits updates for zones whose state changed,
+    // so events missed while the stream was down don't leave the UI stale
+    private async syncZoneStates(): Promise<void> {
+        if (Object.keys(this.hueZones).length === 0) {
+            return;
+        }
+        const _res: Partial<HueGroupResponse> = await this.createAndSendMessage("GET", HueRequestId.groupedLight);
+        if (!("data" in _res)) {
+            throw new Error("Error during syncing zone states");
+        }
+        for (const group of (_res as HueGroupResponse).data) {
+            const zoneName = this.findZoneName(group.owner.rid);
+            if (zoneName === null) {
+                continue;
+            }
+            const zone = this.hueZones[zoneName];
+            if (group.dimming && group.dimming.brightness !== zone.brightness) {
+                zone.brightness = group.dimming.brightness;
+                this.emit("brightness-update", zone.brightness, zoneName);
+            }
+            if (group.on.on !== zone.on) {
+                zone.on = group.on.on;
+                this.emit("on-update", zone.on, zoneName);
+            }
+        }
+    }
+
     public async startEventStreamLoop(): Promise<void> {
-        // if a stream already exists, return
-        if (this.eventCancellable) {
+        // if a stream loop is already running, return
+        if (this.streamLoopActive) {
             return;
         }
 
@@ -361,7 +440,7 @@ export class HueService extends GObject.Object {
             this.eventCancellable = cancellable;
             try {
                 const address = this.buildAddress(HueRequestId.stream);
-                const message = this.createMessage("GET", address);
+                const message = Soup.Message.new("GET", address);
                 message.get_request_headers().append(
                     "hue-application-key",
                     this.configStore.config.key!
@@ -371,33 +450,39 @@ export class HueService extends GObject.Object {
                     "text/event-stream",
                 );
                 message.connect("accept-certificate", (_message, certificate, _) => {
-                    if (this.configStore.config.certPam !== certificate.certificatePem) {
-                        return (this.configStore.config.certPam === certificate.certificatePem);
-                    }
-                    return true;
+                    return this.configStore.config.certPam === certificate.certificatePem;
                 });
                 const inputStream = await this.session.send_async(
                     message,
                     GLib.PRIORITY_DEFAULT,
                     cancellable,
                 );
+                if (message.get_status() !== Soup.Status.OK) {
+                    throw new Error(`Hue event stream returned HTTP ${message.get_status()}`);
+                }
                 const dataStream = new Gio.DataInputStream({
                     baseStream: inputStream,
                     closeBaseStream: true,
                 });
 
+                // catch up on changes made while the stream was down
+                this.syncZoneStates().catch(err => console.error("Hue state sync failed", err));
+
                 await this.readEventStream(dataStream, cancellable);
+                console.log("Hue event stream closed by bridge, reconnecting");
             } catch (err) {
-                if (this.streamLoopActive) {
+                if (!this.streamLoopActive) {
                     break;
                 }
                 console.error("Hue event stream disconnected", err);
-                await sleep(1000);
             }
             finally {
                 if (this.eventCancellable === cancellable) {
                     this.eventCancellable = null;
                 }
+            }
+            if (this.streamLoopActive) {
+                await sleep(1000);
             }
         }
     }
@@ -410,6 +495,14 @@ export class HueService extends GObject.Object {
 
     vfunc_dispose(): void {
         this.closeEventStream();
+        if (this.networkChangedId) {
+            Gio.NetworkMonitor.get_default().disconnect(this.networkChangedId);
+            this.networkChangedId = 0;
+        }
+        if (this.systemBus && this.sleepSignalId) {
+            this.systemBus.signal_unsubscribe(this.sleepSignalId);
+            this.sleepSignalId = 0;
+        }
         super.vfunc_dispose();
     }
 
@@ -420,8 +513,12 @@ export class HueService extends GObject.Object {
             const [line] = await stream.read_line_async(
                 GLib.PRIORITY_DEFAULT,
                 cancellable,
-            ) as unknown as string;
+            ) as unknown as [string | null, number];
 
+            // null means EOF: the bridge closed the stream
+            if (line === null) {
+                return;
+            }
             if (line == ": hi") {
                 continue;
             }
@@ -429,7 +526,11 @@ export class HueService extends GObject.Object {
                 if (dataLines.length > 0) {
                     const json = dataLines.join("\n");
                     dataLines = [];
-                    this.handleStreamPayload(json);
+                    try {
+                        this.handleStreamPayload(json);
+                    } catch (err) {
+                        console.error("Failed to handle Hue stream payload", err);
+                    }
                 }
                 continue;
             }

@@ -1,0 +1,99 @@
+@use "../../variables";
+
+$field-bg: rgb(58, 58, 72);
+$muted-fg: rgb(196, 202, 214);
+
+.auth-backdrop {
+  background-color: rgba(0, 0, 0, 0.45);
+}
+
+.auth-card {
+  min-width: 380px;
+  padding: 24px;
+  border-radius: variables.$border-radius-small;
+  background-color: rgba(45, 45, 55, 0.97);
+  color: variables.$fg-color;
+  box-shadow: 0 0 4px variables.$higlight-size variables.$highlight-color;
+}
+
+.auth-icon {
+  font-size: 22px;
+  color: variables.$highlight-color;
+}
+
+.auth-title {
+  font-weight: bold;
+  font-size: 17px;
+}
+
+.auth-message {
+  line-height: 1.4;
+}
+
+.auth-action {
+  font-size: 12px;
+  color: $muted-fg;
+}
+
+.auth-prompt {
+  font-size: 13px;
+  color: $muted-fg;
+  margin-top: 4px;
+}
+
+// the password field glows while it has the focus
+.auth-entry {
+  min-height: 0;
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: none;
+  outline: none;
+  background-color: $field-bg;
+  color: variables.$fg-color;
+  box-shadow: none;
+  transition: box-shadow variables.$animation-speed;
+}
+
+.auth-entry:focus-within {
+  box-shadow: 0 0 0 1px variables.$highlight-color, 0 0 6px variables.$highlight-color;
+}
+
+.auth-error {
+  font-size: 13px;
+  color: rgb(255, 180, 170);
+}
+
+.auth-button {
+  all: unset;
+  padding: 7px 16px;
+  border-radius: 999px;
+  background-color: $field-bg;
+}
+
+.auth-button:hover {
+  background-color: variables.$bg-hover-color;
+}
+
+.auth-button-primary {
+  background-color: variables.$highlight-color;
+  color: rgb(15, 26, 32);
+  font-weight: bold;
+}
+
+.auth-button-primary:hover {
+  background-color: rgb(212, 248, 255);
+}
+
+.auth-button:disabled {
+  opacity: 0.5;
+}
+
+.auth-shake {
+  animation: authShake 0.4s ease-in-out;
+}
+
+@keyframes authShake {
+  0%, 100% { margin-left: 0; margin-right: 0; }
+  20%, 60% { margin-left: 0; margin-right: 16px; }
+  40%, 80% { margin-left: 16px; margin-right: 0; }
+}

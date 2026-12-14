@@ -3,16 +3,16 @@ import Astal from "gi://Astal?version=4.0"
 import Gdk from "gi://Gdk?version=4.0"
 import { onCleanup, onMount } from "ags"
 import Tray from "./modules/Tray/tray";
-import Hue from "./modules/Hue/hue";
-import Menu from "./modules/MainMenu/mainmenu";
+import QuickSettings from "./modules/QuickSettings/quicksettings";
 
 // components
-import AppIndicator from "./modules/AppIndicator/AppIndicator"
+import Workspaces from "./modules/Workspaces/workspaces"
 import Clock from "./modules/Clock/Clock"
 import { Gtk } from "ags/gtk4";
 import SystemMonitor from "./modules/SystemMonitor/systemmonitor";
 import MusicDownloader from "./modules/MusicDownloader/musicdownloader";
 import Caffeine from "./modules/Caffeine/caffeine";
+import Notifications from "./modules/Notifications/notifications";
 
 export default function Bar({ gdkmonitor }: { gdkmonitor: Gdk.Monitor }) {
   let win: Astal.Window
@@ -35,15 +35,15 @@ export default function Bar({ gdkmonitor }: { gdkmonitor: Gdk.Monitor }) {
           <Clock />
         </box>
         <box $type="center">
-          <AppIndicator />
+          <Workspaces />
         </box>
         <box $type="end" class="end">
           <MusicDownloader />
           <SystemMonitor />
-          <Hue />
           <Caffeine />
           <Tray />
-          <Menu gdkmonitor={gdkmonitor} />
+          <Notifications />
+          <QuickSettings />
         </box>
       </centerbox>
     </window>

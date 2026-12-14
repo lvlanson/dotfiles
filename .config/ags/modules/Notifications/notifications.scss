@@ -1,0 +1,142 @@
+@use "../../variables";
+
+$tile-bg: rgb(58, 58, 72);
+$tile-on-fg: rgb(15, 26, 32);
+$muted-fg: rgb(196, 202, 214);
+$critical-color: rgb(255, 180, 170);
+
+// popups: room around the cards so the halo isn't cut off
+.nt-popups {
+  padding: 8px 10px 10px 10px;
+}
+
+.nt-card {
+  min-width: 380px;
+  padding: 12px 14px 14px 14px;
+  color: variables.$fg-color;
+}
+
+// a popup floats like the polkit card
+.nt-popup {
+  margin-bottom: 12px;
+  border-radius: variables.$border-radius-small;
+  background-color: rgba(45, 45, 55, 0.97);
+  box-shadow: 0 0 4px variables.$higlight-size variables.$highlight-color;
+}
+
+.nt-popup.nt-critical {
+  box-shadow: 0 0 4px variables.$higlight-size $critical-color;
+}
+
+// in the panel it sits like a quick settings tile
+.nt-item {
+  min-width: 0;
+  border-radius: 14px;
+  background-color: $tile-bg;
+  transition: background-color variables.$animation-speed;
+}
+
+.nt-item.nt-clickable:hover {
+  background-color: variables.$bg-hover-color;
+}
+
+.nt-item.nt-critical {
+  box-shadow: inset 0 0 0 1px $critical-color;
+}
+
+.nt-app-icon {
+  min-width: 16px;
+}
+
+.nt-app-glyph {
+  font-size: 14px;
+  color: variables.$highlight-color;
+}
+
+.nt-app,
+.nt-time {
+  font-size: 12px;
+  color: $muted-fg;
+}
+
+.nt-app {
+  font-weight: bold;
+}
+
+.nt-close {
+  all: unset;
+  min-width: 22px;
+  min-height: 22px;
+  border-radius: 999px;
+  font-size: 12px;
+  color: $muted-fg;
+}
+
+.nt-close label {
+  min-width: 22px;
+}
+
+.nt-close:hover {
+  background-color: variables.$bg-hover-color;
+  color: variables.$fg-color;
+}
+
+.nt-image {
+  border-radius: 10px;
+}
+
+.nt-summary {
+  font-weight: bold;
+}
+
+.nt-body {
+  font-size: 14px;
+  color: $muted-fg;
+}
+
+.nt-critical .nt-summary {
+  color: $critical-color;
+}
+
+.nt-action {
+  padding: 6px 12px;
+}
+
+.nt-popup .nt-action {
+  background-color: $tile-bg;
+}
+
+.nt-item .nt-action {
+  background-color: rgba(45, 45, 55, 0.9);
+}
+
+.nt-action:hover {
+  background-color: variables.$bg-hover-color;
+}
+
+// panel
+.nt-panel {
+  min-width: 420px;
+}
+
+.nt-panel > box:first-child {
+  margin-bottom: 6px;
+}
+
+.qs-power.nt-dnd-on {
+  background-color: variables.$highlight-color;
+  color: $tile-on-fg;
+}
+
+.qs-power.nt-dnd-on:hover {
+  background-color: rgb(212, 248, 255);
+}
+
+.nt-empty {
+  padding: 28px 0 22px 0;
+}
+
+.nt-empty-icon {
+  font-size: 28px;
+  color: $muted-fg;
+}
