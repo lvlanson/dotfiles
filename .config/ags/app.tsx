@@ -1,4 +1,4 @@
-import { createBinding, For, This } from "ags"
+import { Accessor, For, This } from "ags"
 import app from "ags/gtk4/app"
 import style from "./bar.scss"
 import Bar from "./NewBar"
@@ -7,9 +7,16 @@ import DimWindow from "./modules/Dim/dim"
 import { startPolkitAgent } from "./modules/Polkit/polkit"
 import { toggleKeybinds } from "./modules/Keybinds/keybinds"
 import { startNotifications } from "./modules/Notifications/notifications"
+import { confirmPower, PowerAction } from "./modules/Power/power"
+import { toggleLayouts } from "./modules/Layouts/layouts"
+import { toggleLayoutEditor } from "./modules/Layouts/editor"
 import Astal from "gi://Astal?version=4.0"
 import Gdk from "gi://Gdk?version=4.0"
-const TARGET_MONITOR = "HDMI-A-1"
+import { mainMonitor, setMainMonitor, startMainMonitor } from "./modules/mainMonitor"
+import { toggleSettings } from "./modules/Settings/settings"
+import { toggleQuickSettings } from "./modules/QuickSettings/quicksettings"
+import { execAsync } from "ags/process"
+import AstalHyprland from "gi://AstalHyprland"
 
 // OSD and dim overlay for every monitor. Monitors come and go (a screen that
 // sleeps or a TV that is switched off counts as unplugged and comes back as a
@@ -41,6 +48,20 @@ function syncMonitorWindows() {
   }
 }
 
+// brightness OSD on the focused monitor (the laptop's screen, usually)
+async function showBrightnessOsd() {
+  try {
+    // "device,class,current,percent%,max"
+    const percent = parseInt((await execAsync(["brightnessctl", "-m", "-c", "backlight"])).split(",")[3])
+    const focused = AstalHyprland.get_default().get_focused_monitor()?.get_name()
+    syncMonitorWindows()
+    const monitor = app.monitors.find(m => m.get_connector() === focused) ?? app.monitors[0]
+    if (monitor && !isNaN(percent)) monitorWindows.get(monitor)?.osd.showBrightness(percent)
+  } catch (err) {
+    print("brightness osd failed:", err)
+  }
+}
+
 app.start({
   css: style,
   // It's usually best to go with the default Adwaita theme
@@ -48,7 +69,8 @@ app.start({
   // to potentially mess something up when it is changed.
   // Note: `* { all:unset }` in css is not recommended.
   gtkTheme: "Adwaita",
-  // `ags request dim on|off` (hypridle), `ags request keybinds` (SUPER + F1)
+  // `ags request dim on|off` (hypridle), `ags request keybinds` (SUPER + F1),
+  // `ags request power shutdown|reboot|logout` (SUPER + CTRL + Escape, SUPER + M)
   requestHandler(argv, res) {
     const [command, state] = argv
     if (command === "keybinds") {
@@ -56,8 +78,46 @@ app.start({
       res("ok")
       return
     }
+    if (command === "layouts") {
+      toggleLayouts()
+      res("ok")
+      return
+    }
+    // `ags request osd brightness`: after brightnessctl changed it (keybinds.lua)
+    if (command === "osd" && state === "brightness") {
+      showBrightnessOsd().then(() => res("ok"))
+      return
+    }
+    // `ags request quicksettings [wifi]`
+    if (command === "quicksettings") {
+      toggleQuickSettings(state)
+      res("ok")
+      return
+    }
+    // `ags request settings`: the settings window (gear in quick settings)
+    if (command === "settings") {
+      toggleSettings()
+      res("ok")
+      return
+    }
+    // `ags request main DP-3`: the bar and the notifications move there
+    if (command === "main" && state) {
+      setMainMonitor(state).then(() => res("ok"))
+      return
+    }
+    if (command === "layout-editor") {
+      toggleLayoutEditor()
+      res("ok")
+      return
+    }
+    // `ags request power shutdown|reboot|logout`: asks first (keybinds.lua)
+    if (command === "power" && ["shutdown", "reboot", "logout"].includes(state)) {
+      confirmPower(state as PowerAction)
+      res("ok")
+      return
+    }
     if (command !== "dim" || (state !== "on" && state !== "off")) {
-      res("usage: dim on|off | keybinds")
+      res("usage: dim on|off | keybinds | layouts | layout-editor | main <output> | osd brightness | settings | quicksettings [wifi] | power shutdown|reboot|logout")
       return
     }
     dimmed = state === "on"
@@ -79,24 +139,11 @@ app.start({
     syncMonitorWindows()
     app.connect("notify::monitors", () => syncMonitorWindows())
 
-    // Monitor Setup
-    const monitorBinding = createBinding(app, "monitors"); // Bind Monitor Array
-    return (
-      <>
-        {monitorBinding.as(monitors => {
-          const target = monitors.find(
-            m => m.connector === TARGET_MONITOR
-          )
-
-          if (!target) return null
-
-          return (
-            <Bar
-              gdkmonitor={target}
-            />
-          )
-        })}
-      </>
-    )
+    // the bar sits on the main monitor (picked in the layout panel); it is made
+    // once and its window moves when another one is picked or the main one is
+    // unplugged (rebuilding it would leave the old widgets' signals connected)
+    startMainMonitor()
+    if (!mainMonitor.get()) return null
+    return <Bar gdkmonitor={mainMonitor as Accessor<Gdk.Monitor>} />
   }
 })

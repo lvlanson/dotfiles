@@ -2,25 +2,6 @@ hl.config({
 	cursor = {
 		no_warps = true,
 	},
-	decoration = {
-		blur = {
-			enabled = true,
-			size = 5,
-			noise = 0.1,
-			passes = 4,
-		},
-		shadow = {
-			enabled = true,
-		},
-		glow = {
-			enabled = true,
-			range = 8,
-			render_power = 4,
-		},
-		rounding = 4,
-		inactive_opacity = 0.90,
-		active_opacity = 0.98,
-	},
 	input = {
 		kb_layout = "de",
 		kb_variant = "",

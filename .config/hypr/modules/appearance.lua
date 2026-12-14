@@ -1,3 +1,4 @@
+-- window look (the only decoration block: general.lua has the behaviour)
 hl.config({
 	decoration = {
 		blur = {

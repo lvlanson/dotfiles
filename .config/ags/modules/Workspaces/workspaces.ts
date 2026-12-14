@@ -10,6 +10,7 @@ export default class Workspaces extends Gtk.Box {
     private hypr: AstalHyprland.Hyprland = AstalHyprland.get_default();
     private handlers: Array<number> = [];
     private rebuildQueued: boolean = false;
+    private monitorHandlers = new Map<AstalHyprland.Monitor, number>();
 
     constructor() {
         super({
@@ -25,18 +26,33 @@ export default class Workspaces extends Gtk.Box {
             "client-moved",
             "monitor-added",
             "monitor-removed",
-            "notify::focused-workspace",
+            "notify::focused-monitor",
         ];
         for (const signal of signals) {
             this.handlers.push(this.hypr.connect(signal, () => this.queueRebuild()));
         }
+        // each monitor's active workspace, also for monitors plugged in later
+        this.handlers.push(this.hypr.connect("monitor-added", () => this.watchMonitors()));
+        this.watchMonitors();
         this.connect("destroy", () => {
             for (const id of this.handlers) {
                 this.hypr.disconnect(id);
             }
+            for (const [monitor, id] of this.monitorHandlers) {
+                monitor.disconnect(id);
+            }
         });
 
         this.rebuild();
+    }
+
+    private watchMonitors() {
+        for (const monitor of this.hypr.get_monitors()) {
+            if (!this.monitorHandlers.has(monitor)) {
+                this.monitorHandlers.set(monitor,
+                    monitor.connect("notify::active-workspace", () => this.queueRebuild()));
+            }
+        }
     }
 
     // several signals arrive per change, rebuild once they are all handled
@@ -60,7 +76,9 @@ export default class Workspaces extends Gtk.Box {
             child = next;
         }
 
-        const focusedId = this.hypr.get_focused_workspace()?.get_id();
+        // not hypr.focused_workspace: AstalHyprland looks that one up by name when the
+        // focus moves to another monitor, and every monitor has workspaces named 1 .. 9
+        const focusedId = this.hypr.get_focused_monitor()?.get_active_workspace()?.get_id();
         const monitors = this.hypr.get_monitors().sort((a, b) => a.get_x() - b.get_x());
         const workspaces = this.hypr.get_workspaces()
             .filter(ws => ws.get_id() > 0) // skip special workspaces
@@ -114,9 +132,11 @@ export default class Workspaces extends Gtk.Box {
             cssClasses: classes,
             tooltipText: `Workspace ${id}`,
         });
+        // only switches the workspace: focus and cursor stay where they are
+        // (show_workspace: hypr/modules/monitors.lua)
         button.connect("clicked", () => {
-            execAsync(["hyprctl", "dispatch", `hl.dsp.focus({ workspace = ${id} })`])
-                .catch(err => print("focusing workspace", id, "failed:", err));
+            execAsync(["hyprctl", "eval", `show_workspace(${id})`])
+                .catch(err => print("showing workspace", id, "failed:", err));
         });
         return button;
     }

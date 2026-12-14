@@ -12,6 +12,10 @@ class OsdWindowClass extends Astal.Window {
     private _containerBox: Gtk.Box;
     private _hideTimeout?: Timer;
     private _soundBox: SoundOsdBox;
+    private _brightnessBox?: Gtk.Box;
+    private _brightnessIcon?: Gtk.Label;
+    private _brightnessValue?: Gtk.Label;
+    private _brightnessScale?: Gtk.Scale;
     // future refactor: put labels and possibly other widgets
     // into a map and assign according to the triggered osd the
     // widgets
@@ -85,6 +89,38 @@ class OsdWindowClass extends Astal.Window {
         this.queue_resize();
         this._containerBox.queue_resize();
         this.set_default_size(-1, -1);
+    }
+
+    // brightness OSD (`ags request osd brightness`, brightness keys in keybinds.lua)
+    public showBrightness(percent: number) {
+        if (!this._brightnessBox) {
+            this._brightnessIcon = new Gtk.Label({ label: "\u{F00E0}" });
+            this._brightnessValue = new Gtk.Label();
+            this._brightnessScale = new Gtk.Scale({
+                showFillLevel: true,
+                drawValue: false,
+                sensitive: false,
+                hexpand: true,
+                widthRequest: 200,
+            });
+            this._brightnessScale.set_range(0, 100);
+            this._brightnessScale.add_css_class("volume-scale");
+            const top = new Gtk.Box({ spacing: 8, marginStart: 5, marginEnd: 5 });
+            top.append(this._brightnessIcon);
+            top.append(new Gtk.Label({ label: "Brightness", marginStart: 16 }));
+            top.append(new Gtk.Box({ hexpand: true }));
+            top.append(this._brightnessValue);
+            this._brightnessBox = new Gtk.Box({ orientation: Gtk.Orientation.VERTICAL });
+            this._brightnessBox.append(top);
+            this._brightnessBox.append(this._brightnessScale);
+        }
+        this._brightnessValue!.set_label(String(percent));
+        this._brightnessScale!.set_value(percent);
+        this._brightnessScale!.set_fill_level(percent);
+        this.cleanContainerBox();
+        this._containerBox.append(this._brightnessBox);
+        this.resize();
+        this.showOsd();
     }
 
     // sound mute OSD
