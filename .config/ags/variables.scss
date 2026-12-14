@@ -15,3 +15,10 @@ $icon-size: 12px;
 $animation-speed: 0.1s;
 $icon-margin: 5px;
 $active-text-color: rgba(107, 230, 255);
+
+// a size in the bar: the base size times the bar's scale (settings window:
+// Bar > Size). modules/barScale.ts sets --bar-scale on .centerbox and every
+// widget in the bar inherits it, so the whole bar grows and shrinks evenly.
+@function bar($px) {
+  @return calc(#{$px} * var(--bar-scale));
+}

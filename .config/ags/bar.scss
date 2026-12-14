@@ -16,11 +16,24 @@
 @use "variables";
 
 
-// set on the windows and inherited, so the bar can scale it (modules/barScale.ts);
-// popovers of the bar keep the normal size
+// set on the windows and inherited; popovers of the bar keep the normal size
 window,
 .centerbox popover {
   font-size: 15px;
+}
+
+// our own text and icon color instead of the GTK theme's: with a light theme
+// (or before the theme switched to dark) it is dark grey on the dark islands
+window,
+popover>contents {
+  color: variables.$fg-color;
+}
+
+// every size in the bar goes through variables.bar(), so the size setting
+// scales all of it; modules/barScale.ts changes --bar-scale
+.centerbox {
+  --bar-scale: 1;
+  font-size: variables.bar(15px);
 }
 
 window {
@@ -30,10 +43,10 @@ window {
 /* ISLANDS */
 .centerbox>box>* {
   background-color: variables.$bg-color;
-  padding: 5px 18px;
-  border-radius: 14px;
-  margin: 2px 0px;
-  box-shadow: 0 0 4px variables.$higlight-size variables.$highlight-color;
+  padding: variables.bar(5px) variables.bar(18px);
+  border-radius: variables.bar(14px);
+  margin: variables.bar(2px) 0;
+  box-shadow: 0 0 variables.bar(4px) variables.bar(variables.$higlight-size) variables.$highlight-color;
 }
 
 .hoverable:hover {
@@ -41,15 +54,15 @@ window {
 }
 
 .start {
-  padding-left: variables.$higlight-size;
+  padding-left: variables.bar(variables.$higlight-size);
 }
 
 .end {
-  padding-right: variables.$higlight-size;
+  padding-right: variables.bar(variables.$higlight-size);
 }
 
 .end>box {
-  margin: variables.$higlight-size;
+  margin: variables.bar(variables.$higlight-size);
 }
 
 /* General Settings */

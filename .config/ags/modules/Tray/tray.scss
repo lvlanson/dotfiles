@@ -1,11 +1,11 @@
 @use "../../variables";
 
 .trayBtn {
-  margin: 0 variables.$icon-margin;
+  margin: 0 variables.bar(variables.$icon-margin);
 }
 
 .trayBtn image {
-  -gtk-icon-size: variables.$icon-size + 4;
+  -gtk-icon-size: variables.bar(variables.$icon-size + 4);
   padding: 0;
   margin: 0;
 }

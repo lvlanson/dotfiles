@@ -29,7 +29,7 @@ source $ZSH/oh-my-zsh.sh
 ################
 
 alias vim=nvim
-alias ls="exa --icons --group-directories-first"
+alias ls="eza --icons --group-directories-first"
 alias la="ls -la"
 alias cat=bat
 alias du=dust

@@ -20,7 +20,7 @@ config.font_size = 14
 
 config.skip_close_confirmation_for_processes_named = {
 	"bluetui",
-	"ytop",
+	"btm",
 }
 
 return config
