@@ -18,9 +18,9 @@ export ZSH="$HOME/.oh-my-zsh"
 plug "zap-zsh/supercharge"
 plug "zsh-users/zsh-autosuggestions"
 plug "zsh-users/zsh-syntax-highlighting"
-plug "zsh-autopair"
-plug "zsh-history-substring-search"
-plug "zsh-you-should-use"
+plug "hlissner/zsh-autopair"
+plug "zsh-users/zsh-history-substring-search"
+plug "MichaelAquilina/zsh-you-should-use"
 
 source $ZSH/oh-my-zsh.sh
 

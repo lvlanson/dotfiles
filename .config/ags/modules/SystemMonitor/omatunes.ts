@@ -13,7 +13,7 @@ export default class SystemMonitor extends Gtk.Box {
             focusable: true,
             canFocus: true,
         });
-        const islandLabel = new Gtk.Label({ label: "", marginEnd: 4 });
+        const islandLabel = new Gtk.Label({ label: "" });
         this.append(islandLabel);
 
         this.terminal = new Vte.Terminal();

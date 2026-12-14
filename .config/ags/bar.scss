@@ -22,6 +22,14 @@ window,
   font-size: 15px;
 }
 
+// icons are nerd font glyphs: without a font for them fontconfig picks any
+// nerd font, and most draw the wide icons past their advance, off-centre to
+// the right. The Propo variant gives every icon its own width, centred in it.
+// (GeistMono Nerd Font comes with otf-geist-mono-nerd from the setup script)
+window {
+  font-family: "Adwaita Sans", "GeistMono Nerd Font Propo", sans-serif;
+}
+
 // our own text and icon color instead of the GTK theme's: with a light theme
 // (or before the theme switched to dark) it is dark grey on the dark islands
 window,

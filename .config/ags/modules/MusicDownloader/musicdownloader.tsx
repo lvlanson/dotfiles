@@ -40,7 +40,6 @@ export default class MusicDownloader extends Island {
 
     constructor() {
         super(ICON);
-        this.islandLabel.set_margin_end(4);
         this.popoverBox!.add_css_class("qs-panel");
         this.popoverBox!.set_spacing(14);
         this.setKeyboardFocus();

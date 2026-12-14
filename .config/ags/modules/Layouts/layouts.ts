@@ -73,7 +73,6 @@ export default class Layouts extends Island {
 
     constructor() {
         super(ICON);
-        this.islandLabel.set_margin_end(4);
         this.set_tooltip_text("Window layouts");
         this.popover!.set_halign(Gtk.Align.END);
         this.popoverBox!.add_css_class("qs-panel");

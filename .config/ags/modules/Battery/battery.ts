@@ -28,7 +28,6 @@ export default class Battery extends Island {
 
     constructor() {
         super(NO_BATTERY, false);
-        this.islandLabel.set_margin_end(4);
 
         for (const prop of ["percentage", "charging", "state", "is-present", "time-to-empty", "time-to-full"]) {
             this.battery.connect(`notify::${prop}`, () => this.sync());

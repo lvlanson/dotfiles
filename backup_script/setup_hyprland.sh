@@ -219,12 +219,20 @@ step_zsh() {
     echo "== zsh"
     [ "$(getent passwd "$USER" | cut -d: -f7)" = "$(command -v zsh)" ] ||
         sudo chsh -s "$(command -v zsh)" "$USER" # sudo: no second password prompt
-    # oh my zsh, without replacing the stowed .zshrc
+    # oh my zsh, without replacing the stowed .zshrc. ZSH set explicitly: the
+    # installer refuses to run when ZSH is inherited from a zsh that runs this
     [ -d "$HOME/.oh-my-zsh" ] ||
-        RUNZSH=no CHSH=no KEEP_ZSHRC=yes sh -c "$(curl -fsSL https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master/tools/install.sh)"
-    # zap plugin manager, the plugins themselves are installed on the first zsh start
-    [ -d "${XDG_DATA_HOME:-$HOME/.local/share}/zap" ] ||
-        zsh <(curl -s https://raw.githubusercontent.com/zap-zsh/zap/master/install.zsh) --branch release-v1 --keep
+        ZSH="$HOME/.oh-my-zsh" RUNZSH=no CHSH=no KEEP_ZSHRC=yes \
+            sh -c "$(curl -fsSL https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master/tools/install.sh)"
+    # zap plugin manager; its installer sources .zshrc, which clones the plugins
+    local zap="${XDG_DATA_HOME:-$HOME/.local/share}/zap"
+    [ -d "$zap" ] ||
+        zsh <(curl -fsSL https://raw.githubusercontent.com/zap-zsh/zap/master/install.zsh) --branch release-v1 --keep
+    [ -f "$zap/zap.zsh" ] || { echo "zap was not installed" >&2; return 1; }
+    # plugins whose clone failed above are retried by zsh on its next start
+    zsh -ic exit </dev/null || warn "zsh -i reported an error, open a terminal and check"
+    [ "$SHELL" = "$(command -v zsh)" ] ||
+        warn "zsh is the login shell from the next login on (log out of Hyprland and back in)"
 }
 
 step_apps() {

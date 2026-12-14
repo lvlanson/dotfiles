@@ -22,7 +22,6 @@ export default class Caffeine extends Island {
 
     constructor() {
         super(ICON_OFF, false);
-        this.islandLabel.set_margin_end(4);
         this.set_tooltip_text("Caffeine: off");
 
         // hypridle owns the name; if it restarts, its inhibits are gone
