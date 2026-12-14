@@ -20,7 +20,7 @@ export default class SystemMonitor extends Gtk.Box {
             focusable: true,
             canFocus: true,
         });
-        const islandLabel = new Gtk.Label({ label: "", marginEnd: 4 });
+        const islandLabel = new Gtk.Label({ label: "" });
         this.append(islandLabel);
 
         // btm only runs while the monitor is in use: started when the popover opens,
