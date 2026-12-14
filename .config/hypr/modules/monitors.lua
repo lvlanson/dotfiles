@@ -287,17 +287,31 @@ for _, monitor in ipairs(hl.get_monitors()) do
     create_workspaces(monitor)
 end
 
--- ...and for anything hotplugged later; the repair waits until Hyprland has
--- finished placing workspaces on the new monitor
+-- one repair at a time, after Hyprland has finished placing workspaces
 local repair_pending = false
+local function schedule_repair(delay)
+    if repair_pending then
+        return
+    end
+    repair_pending = true
+    hl.timer(function()
+        repair_pending = false
+        repair_workspaces()
+    end, { timeout = delay, type = "oneshot" })
+end
+
+-- ...and for anything hotplugged later
 hl.on("monitor.added", function(monitor)
     create_workspaces(monitor)
-    if not repair_pending then
-        repair_pending = true
-        hl.timer(function()
-            repair_pending = false
-            repair_workspaces()
-        end, { timeout = 1500, type = "oneshot" })
+    schedule_repair(1500)
+end)
+
+-- a workspace with a stray id (e.g. 10, given to a monitor before its rules
+-- existed at boot) is fixed as soon as it appears, whenever that is
+hl.on("workspace.created", function(ws)
+    local id = ws and ws.id
+    if id == nil or (id > 0 and not ws.special and owner_of(id) == nil) then
+        schedule_repair(50)
     end
 end)
 
