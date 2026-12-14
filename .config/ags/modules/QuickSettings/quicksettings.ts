@@ -363,6 +363,9 @@ export default class QuickSettings extends Island {
         const gesture = new Gtk.GestureClick();
         gesture.set_propagation_phase(Gtk.PropagationPhase.CAPTURE);
         gesture.connect("pressed", () => {
+            // claim the press, or the button's own click gesture claims it and
+            // this gesture gets "cancel" right away, aborting the hold
+            gesture.set_state(Gtk.EventSequenceState.CLAIMED);
             cancel();
             button.add_css_class("qs-holding");
             timer = timeout(HOLD_TIME, () => {
@@ -372,7 +375,8 @@ export default class QuickSettings extends Island {
             });
         });
         gesture.connect("released", cancel);
-        gesture.connect("stopped", cancel);
+        // no "stopped": GestureClick emits it when the double-click timeout
+        // runs out (~400ms), which would always abort the 1s hold
         gesture.connect("cancel", cancel);
         button.add_controller(gesture);
         return button;
