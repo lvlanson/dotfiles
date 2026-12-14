@@ -71,7 +71,10 @@ packages=(nautilus thunar loupe showtime adw-gtk-theme bluetui sddm
     gst-plugins-bad gst-plugins-ugly gst-libav)
 
 nvim_packages=(neovim python-black python-isort stylua tree-sitter-cli
-    ripgrep pyright typescript-language-server fd)
+    ripgrep pyright typescript-language-server fd fzf
+    rust-analyzer lldb  # rustaceanvim: language server, debugger (nvim-dap)
+    unzip python        # mason unpacks its downloads, ruff / basedpyright are pip installs
+    openssh)            # remote-nvim
 
 ags_aur=(aylurs-gtk-shell-git
     libastal-4-git libastal-io-git libastal-gjs-git

@@ -53,8 +53,8 @@ window {
   background-color: variables.$bg-color;
   padding: variables.bar(5px) variables.bar(18px);
   border-radius: variables.bar(14px);
-  margin: variables.bar(2px) 0;
-  box-shadow: 0 0 variables.bar(4px) variables.bar(variables.$higlight-size) variables.$highlight-color;
+  margin: variables.bar(variables.$glow-space) 0;
+  box-shadow: 0 0 variables.bar(variables.$glow-blur) variables.bar(variables.$higlight-size) variables.$highlight-color;
 }
 
 .hoverable:hover {
@@ -62,15 +62,15 @@ window {
 }
 
 .start {
-  padding-left: variables.bar(variables.$higlight-size);
+  padding-left: variables.bar(variables.$glow-space);
 }
 
 .end {
-  padding-right: variables.bar(variables.$higlight-size);
+  padding-right: variables.bar(variables.$glow-space);
 }
 
 .end>box {
-  margin: variables.bar(variables.$higlight-size);
+  margin: variables.bar(variables.$glow-space) variables.bar(variables.$higlight-size);
 }
 
 /* General Settings */
