@@ -11,18 +11,30 @@ const provider = new Gtk.CssProvider();
 
 function apply(scale: number) {
     provider.load_from_string(`.centerbox { --bar-scale: ${scale}; }`);
-    // a layer-shell window keeps the largest size it ever had and stretches its
-    // content to fill it, so a smaller bar would keep its height: drop the
-    // remembered size and the window takes the size of its content again
     for (const win of app.get_windows()) {
-        if (win instanceof Astal.Window && win.namespace === "bar") win.set_default_size(-1, -1);
+        if (win instanceof Astal.Window && win.namespace === "bar") resetSize(win);
     }
+}
+
+// a layer-shell window keeps the largest size it ever had and stretches its
+// content to fill it, so a smaller bar would keep its height: drop the
+// remembered height so it takes the height of its content again. The width
+// stays the monitor's: with -1 the window shrinks to its content's width too
+// and the islands bunch up in the middle instead of staying in the corners.
+function resetSize(win: Astal.Window) {
+    win.set_default_size(win.get_gdkmonitor()?.get_geometry().width ?? -1, -1);
 }
 
 export function startBarScale() {
     // above the app's own stylesheet (USER), which sets the default of 1
     Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default()!, provider, Gtk.STYLE_PROVIDER_PRIORITY_USER + 1);
     apply(getSettings().barScale);
+    // the bar moves when another main monitor is picked: take that one's width
+    app.connect("window-added", (_app, win) => {
+        if (win instanceof Astal.Window && win.namespace === "bar") {
+            win.connect("notify::gdkmonitor", () => resetSize(win));
+        }
+    });
     onSettingsChanged((settings, changed) => {
         if (changed.includes("barScale")) apply(settings.barScale);
     });
