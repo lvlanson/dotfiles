@@ -1,12 +1,6 @@
 #!/bin/bash
 
+# true if the command is installed
 function cmd_exists {
-    cmd=$1
-    echo inside function
-    if command -v $cmd&>/dev/null; then
-        return 0
-    else
-        return 1
-    fi
+    command -v "$1" &>/dev/null
 }
-

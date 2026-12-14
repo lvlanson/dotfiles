@@ -1,11 +1,64 @@
-#! /bin/bash
-source helper.sh
+#!/bin/bash
+# Sets up a fresh Arch install with this Hyprland desktop: packages, the
+# dotfiles (stowed), the ags shell (bar, notifications, polkit prompt, OSD),
+# the Hyprland plugins (hyprexpo, HyprCapture), services and apps.
+#
+#   ./setup_hyprland.sh            run every step
+#   ./setup_hyprland.sh plugins    run only the given steps (names: see STEPS below)
+#
+# Every step can be run again: installed packages are skipped, existing
+# configs are moved to ~/.cache/dotfiles-backup-<date> before stowing.
+set -euo pipefail
+
+SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+DOTFILES=$(cd "$SCRIPT_DIR/.." && pwd)
+BACKUP_DIR="$HOME/.cache/dotfiles-backup-$(date +%Y%m%d-%H%M%S)"
+
+source "$SCRIPT_DIR/helper.sh"
 
 ##################
 #### PACKAGES ####
 ##################
 
-fonts=(otf-geist-mono-nerd ttf-gohu-nerd ttf-inconsolata-nerd ttf-lekton-nerd)
+base=(base-devel git stow zsh rust xdg-utils flatpak curl)
+
+fonts=(otf-geist-mono-nerd          # terminal, hyprlock
+    ttf-nerd-fonts-symbols-mono     # terminal fallback for icons
+    ttf-jetbrains-mono noto-fonts-emoji
+    adwaita-fonts                   # ags / gtk
+    ttf-gohu-nerd ttf-inconsolata-nerd ttf-lekton-nerd)
+
+hyprland=(hyprland hyprlock hypridle hyprsunset
+    xdg-desktop-portal-hyprland xdg-desktop-portal-gtk qt6-wayland
+    wl-clipboard grim slurp playerctl brightnessctl socat
+    pipewire pipewire-pulse wireplumber bluez bluez-utils)
+
+# ags shell: runtime libraries (the Astal libs come from the AUR, see ags_aur)
+ags=(gtk4-layer-shell polkit libsoup3 vte4 dart-sass typescript npm
+    bottom          # system monitor island
+    yt-dlp ffmpeg)  # music downloader
+
+# build dependencies of the Hyprland plugins (hyprexpo, HyprCapture)
+plugin_build=(cmake meson cpio pkgconf nlohmann-json openssl icu lua glib2
+    qt6-base qt6-svg qt6-wayland layer-shell-qt libpulse fftw)
+
+packages=(nautilus thunar loupe showtime adw-gtk-theme bluetui sddm
+    gradia termscp qt6-declarative
+    gstreamer gst-plugins-base gst-plugins-good gst-plugin-gtk4 gst-plugins-bad-libs
+    gst-plugins-bad gst-plugins-ugly gst-libav)
+
+nvim_packages=(neovim python-black python-isort stylua tree-sitter-cli
+    ripgrep pyright typescript-language-server fd)
+
+ags_aur=(aylurs-gtk-shell-git
+    libastal-4-git libastal-io-git libastal-gjs-git
+    libastal-hyprland-git libastal-wireplumber-git libastal-bluetooth-git
+    libastal-tray-git libastal-notifd-git)
+
+aur_packages=(awww-git waypaper
+    walker elephant elephant-providerlist elephant-desktopapplications
+    wezterm-git zen-browser-bin brave-bin mullvad-vpn-bin shelly
+    zapfast-bin gnome-extensions-cli)
 
 flatpak=(com.discordapp.Discord
     org.telegram.desktop
@@ -13,172 +66,179 @@ flatpak=(com.discordapp.Discord
     com.github.tchx84.Flatseal
     md.obsidian.Obsidian
     com.valvesoftware.Steam
-    com.rtosta.zapzap
-)
-
-
-hyprland=(hyprland hyprpolkitagent hyprlock hypridle hyprsunset)
-hyprland_aur=(aylurs-gtk-shell meson typescript sass 
-              awww-git waypaper 
-              walker elephant elephant-providerlist elephant-desktopapplications)
-packages=(zsh git rust thunar adw-gtk-theme qt6-declarative qt6-svg qt6-quickcontrols2 bluetui playerctl socat loupe showtime gstreamer gst-plugins-base gst-plugins-good gst-plugin-gtk4 gst-plugins-bad-libs gst-plugins-bad gst-plugins-ugly gst-libav vte4 bottom xgd-utils)
-aur_packages=(gnome-extensions-cli brave-bin wezterm-git gradia slurp grim termscp zapfast-bin zen-browser-bin)
-nvim_packages=(nvim python-black python-isort stylua tree-sitter-cli 
-    ripgrep npm pyright typescript-language-server fd)
+    com.rtosta.zapzap)
 
 cargopkg=(exa bat du-dust procs tealdeer skim ouch ytop rust_tree)
 
-#############################
-#### INSTALLING PACKAGES ####
-#############################
+###############
+#### STEPS ####
+###############
 
-echo updating system
-sudo sed -i 's/^#Color/Color/' /etc/pacman.conf # enable colors in pacman
-sudo pacman -Syuu
-sudo pacman -S "${packages[@]}" "${fonts[@]}" "${nvim_packages[@]}" --noconfirm --noprogressbar
+step_system() {
+    echo "== updating system"
+    sudo sed -i 's/^#Color/Color/' /etc/pacman.conf # colors in pacman
+    sudo pacman -Syu --noconfirm
+    sudo pacman -S --needed --noconfirm "${base[@]}" "${fonts[@]}" "${hyprland[@]}" \
+        "${ags[@]}" "${plugin_build[@]}" "${packages[@]}" "${nvim_packages[@]}"
+    sudo timedatectl set-timezone Europe/Berlin
+}
 
-echo installing flatpaks...
-flatpak update
-flatpak install "${flatpak[@]}"
+step_aur() {
+    if ! cmd_exists paru; then
+        echo "== installing paru"
+        local tmp
+        tmp=$(mktemp -d)
+        git clone https://aur.archlinux.org/paru.git "$tmp/paru"
+        (cd "$tmp/paru" && makepkg -si --noconfirm)
+        rm -rf "$tmp"
+    fi
+    echo "== installing AUR packages"
+    paru -S --needed --noconfirm "${ags_aur[@]}" "${aur_packages[@]}"
+}
 
-if cmd_exists paru; then
-    echo paru exists...
-else
-    echo installing paru...
-    sudo pacman -S --needed git base-devel
-    git clone https://aur.archlinux.org/paru.git
-    cd paru 
-    makepkg -si
-    cd ..
-    sudo rm -r yay
+step_flatpak() {
+    echo "== installing flatpaks"
+    flatpak install -y --noninteractive flathub "${flatpak[@]}"
+}
+
+step_cargo() {
+    echo "== installing cargo packages"
+    cargo install "${cargopkg[@]}"
+    "$HOME/.cargo/bin/tldr" --update || true
+}
+
+# links the dotfiles into ~ (hypr, ags, hyprcapture, nvim, walker, .zshrc, .wezterm.lua, ...)
+step_dotfiles() {
+    echo "== stowing dotfiles from $DOTFILES"
+    # move anything in the way (e.g. the default config Hyprland writes) to the backup
+    local entry target
+    for entry in "$DOTFILES"/.config/* "$DOTFILES"/.[!.]*; do
+        case "$(basename "$entry")" in
+            .git | .gitignore | .stow-local-ignore | .config | backup_script | vivaldi | hypr.zip) continue ;;
+        esac
+        target="$HOME/${entry#"$DOTFILES"/}"
+        if [ -e "$target" ] && [ ! -L "$target" ]; then
+            mkdir -p "$BACKUP_DIR/$(dirname "${target#"$HOME"/}")"
+            mv "$target" "$BACKUP_DIR/${target#"$HOME"/}"
+            echo "   moved existing ${target#"$HOME"/} to $BACKUP_DIR"
+        fi
+    done
+    mkdir -p "$HOME/.config"
+    (cd "$DOTFILES" && stow --restow --target="$HOME" .)
+}
+
+# hyprexpo (workspace overview) and HyprCapture (screenshots), built for the installed Hyprland
+step_plugins() {
+    echo "== building Hyprland plugins"
+    mkdir -p "$HOME/.local/src"
+    [ -d "$HOME/.local/src/hyprexpo" ] ||
+        git clone https://github.com/sandwichfarm/hyprexpo "$HOME/.local/src/hyprexpo"
+    [ -d "$HOME/.local/src/hyprcapture" ] ||
+        git clone https://github.com/gfhdhytghd/HyprCapture "$HOME/.local/src/hyprcapture"
+    # builds both, applies the theme patch and installs to ~/.local/lib/hyprland, ~/.local/bin
+    bash "$HOME/.config/hypr/scripts/update-plugins.sh"
+}
+
+step_services() {
+    echo "== services"
+    # ags is the notification daemon and the polkit agent: keep the others from taking over
+    systemctl --user disable --now hyprpolkitagent.service 2>/dev/null || true
+    systemctl --user mask swaync.service
+    systemctl --user disable --now dunst.service mako.service 2>/dev/null || true
+
+    systemctl --user enable --now hypridle.service
+    elephant service enable || true
+    systemctl --user enable --now elephant.service
+    sudo systemctl enable bluetooth.service
+    sudo systemctl enable mullvad-daemon.service
+}
+
+step_zsh() {
+    echo "== zsh"
+    [ "$(getent passwd "$USER" | cut -d: -f7)" = "$(command -v zsh)" ] || chsh -s "$(command -v zsh)"
+    # oh my zsh, without replacing the stowed .zshrc
+    [ -d "$HOME/.oh-my-zsh" ] ||
+        RUNZSH=no CHSH=no KEEP_ZSHRC=yes sh -c "$(curl -fsSL https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master/tools/install.sh)"
+    # zap plugin manager, the plugins themselves are installed on the first zsh start
+    [ -d "${XDG_DATA_HOME:-$HOME/.local/share}/zap" ] ||
+        zsh <(curl -s https://raw.githubusercontent.com/zap-zsh/zap/master/install.zsh) --branch release-v1 --keep
+}
+
+step_apps() {
+    echo "== apps"
+    # music player
+    if [ ! -x "$HOME/.local/bin/omatunes" ]; then
+        local tmp
+        tmp=$(mktemp -d)
+        git clone https://github.com/Balthazzahr/omatunes "$tmp/omatunes"
+        (cd "$tmp/omatunes" && cargo build --release)
+        install -Dm755 "$tmp/omatunes/target/release/omatunes" "$HOME/.local/bin/omatunes"
+        rm -rf "$tmp"
+    fi
+
+    # hyprlock clock font
+    install -Dm644 "$SCRIPT_DIR/assets/steelfish.outline-regular.otf" \
+        "$HOME/.local/share/fonts/steelfish.outline-regular.otf"
+    fc-cache -f >/dev/null
+
+    # dark gtk apps
+    gsettings set org.gnome.desktop.interface gtk-theme 'adw-gtk3-dark'
+    gsettings set org.gnome.desktop.interface color-scheme 'prefer-dark'
+
+    # default image viewer
+    xdg-mime default org.gnome.Loupe.desktop image/jpeg image/gif image/png image/webp
+
+    # git
+    git config --global user.name "Thomas Davies"
+    git config --global user.email "epikur3er@googlemail.com"
+    git config --global core.editor nvim
+
+    # obsidian vault (needs the GitHub ssh key)
+    local obs_pth=~/Documents/HSMW/Obsidian/Personal
+    if [ ! -d "$obs_pth/.git" ]; then
+        mkdir -p "$(dirname "$obs_pth")"
+        git clone git@github.com:lvlanson/phd_notes.git "$obs_pth" ||
+            echo "   WARNING: cloning the obsidian vault failed (ssh key set up?)" >&2
+    fi
+}
+
+# login screen: pixie sddm theme with the avatar that hyprlock shows too
+step_sddm() {
+    echo "== sddm"
+    local theme=/usr/share/sddm/themes/pixie
+    if [ ! -d "$theme" ]; then
+        local tmp
+        tmp=$(mktemp -d)
+        git clone https://github.com/xCaptaiN09/pixie-sddm.git "$tmp/pixie-sddm"
+        (cd "$tmp/pixie-sddm" && sudo ./install.sh)
+        rm -rf "$tmp"
+    fi
+    sudo mkdir -p /etc/sddm.conf.d
+    printf '[Theme]\nCurrent=pixie\n' | sudo tee /etc/sddm.conf.d/theme.conf >/dev/null
+    sudo install -Dm644 "$SCRIPT_DIR/assets/eric.jpg" "$theme/assets/avatar.jpg"
+    if grep -q '^use24HourClock=' "$theme/theme.conf"; then
+        sudo sed -i 's/^use24HourClock=.*/use24HourClock=true/' "$theme/theme.conf"
+    else
+        echo "use24HourClock=true" | sudo tee -a "$theme/theme.conf" >/dev/null
+    fi
+    sudo systemctl enable sddm.service
+}
+
+# order matters: dotfiles before plugins (update-plugins.sh and the theme patch live in the dotfiles)
+STEPS=(system aur flatpak cargo dotfiles plugins services zsh apps sddm)
+
+if [ $# -eq 0 ]; then
+    set -- "${STEPS[@]}"
 fi
+for step in "$@"; do
+    if ! declare -F "step_$step" >/dev/null; then
+        echo "unknown step: $step (steps: ${STEPS[*]})" >&2
+        exit 1
+    fi
+done
+for step in "$@"; do
+    "step_$step"
+done
 
-###############################################
-############## INSTALLING CUSTUM ##############
-###############################################
-
-echo installing AUR packages...
-yay -S "${aur_packages[@]}" --noconfirm --noprogressbar
-echo installing cargo packages...
-cargo install "${cargopkg[@]}"
-tldr --update
-
-############################################
-############## SETTING UP ZSH ##############
-############################################
-
-echo changing shell to zsh
-chsh -s $(which zsh)
-
-# oh my zsh
-sh -c "$(curl -fsSL https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master/tools/install.sh)"
-
-# oh my zsh plugins
-mkdir ~/.zsh_plugins
-git clone --depth 1 -- https://github.com/marlonrichert/zsh-autocomplete.git ~/.zsh_plugins
-zsh <(curl -s https://raw.githubusercontent.com/zap-zsh/zap/master/install.zsh) --branch release-v1
-cp ./configs/.zshrc ~/.zshrc
-zsh source ~/.zshrc
-
-##########################
-### Setting Up Ghostty ###
-##########################
-
-#if [ ! -d ~/.config/ghostty ]; then
-#    mkdir ~/.config/ghostty
-#fi
-#
-#cp ./configs/ghostty_config ~/.config/ghostty/config
-
-#######################
-### Setting Up Nvim ###
-#######################
-
-cp -r ./configs/nvim ~/.config/
-
-###########
-### git ###
-###########
-
-git config --global user.name "Thomas Davies"
-git config --global user.email "epikur3er@googlemail.com"
-git config --global core.editor vim
-
-####################
-### Applications ###
-####################
-
-# zotero
-# running zotero once to setup its config folder
-
-echo setting up zotero...
-flatpak run org.zotero.Zotero --headless &>/dev/null
-pid=$! # get pid
-sleep 5 # wait 5 sec
-kill pid # kill zotero
-cp -r ./Zotero ~/
-
-# mailspring
-cp -r ./config/Mailspring ~/.config/
-
-# obsidian
-
-echo setting up obsidian...
-obs_pth=~/Documents/HSMW/Obsidian/Personal
-if [ ! -d $obs_pth ]; then
-    mkdir -p $obs_pth
-fi
-git clone git@github.com:lvlanson/phd_notes.git $obs_pth
-
-# system setup
-sudo timedatectl set-timezone Europe/Berlin
-
-# hyprland config
-gsettings set org.gnome.desktop.interface color-scheme "prefer-dark"
-gsettings set org.gnome.desktop.interface gtk-theme 'adw-gtk3-dark' && gsettings set org.gnome.desktop.interface color-scheme 'prefer-dark'
-
-# music player
-git clone https://github.com/Balthazzahr/omatunes
-cd omatunes
-cargo build --release
-mkdir -p ~/.local/bin
-cp target/release/omatunes ~/.local/bin/omatunes
-cd ..
-rm -r ./omatunes
-
-# greeter pixie-sddm
-git clone https://github.com/xCaptaiN09/pixie-sddm.git
-cd pixie-sddm
-sudo ./install.sh
-cd ..
-rm -r pixie-sddm
-sudo cp ./configs/sddm/default.conf /etc/sddm.conf.d/theme.conf
-sudo cp ./assets/eric.jpg /usr/share/sddm/pixie/assets/avatar.jpg
-if grep -Fq "use24HourClock=false" /usr/share/sddm/themes/pixie/theme.conf; then
-    sudo sed -i 's/use24HourClock=false/use24HourClock=true/' /usr/share/sddm/themes/pixie/theme.conf
-else
-    echo "\nuse24HourClock=true/" | sudo tee -a /usr/share/sddm/themes/pixie/theme.conf > /dev/nullk
-sudo sed -i 's/use24HourClock=false/use24HourClock=true/' /usr/share/sddm/themes/pixie/theme.conf
-sudo systemctl enable sddm
-
-# hyprlock
-mkdir ~/.local/share/fonts/ && cp ./assets/steelfish.outline-regular.otf ~/.local/share/fonts/
-
-# hyprpolkitagent
-systemctl --user enable --now hyprpolkitagent
-systemctl --user start --now hyprpolkitagent
-
-# hypridle
-systemctl --user enable --now hypridle.service
-systemctl --user enable --now hyprsunset.service
-systemctl --user start --now hypridle.service
-systemctl --user start --now hyprsunset.service
-
-# walker
-elephant service enable
-systemctl --user enable --now elephant.service
-systemctl --user start --now elephant.service
-
-# setting up main applications
-xdg-mime default org.gnome.Loupe.desktop image/jpeg image/gif image/png image/web
-p 
+echo "== done. Log in to Hyprland from sddm; after a Hyprland update run"
+echo "   bash ~/.config/hypr/scripts/update-plugins.sh"
