@@ -21,7 +21,7 @@ const audio = AstalWp.get_default()!.get_audio()!;
 // how long shut down and restart must be held
 const HOLD_TIME = 1000;
 
-const LOCK_CMD = "ln -sf \"$(awww query | sed 's|.*image:||' | sort -u | head -n 1 | tr -d '\\n\\r ')\" ~/.config/wallpaper/current_wp.jpg; pidof hyprlock || hyprlock";
+const LOCK_CMD = "ln -sfr \"$(awww query | sed 's|.*image:||' | sort -u | head -n 1 | tr -d '\\n\\r ')\" ~/.config/wallpaper/current_wp.jpg; pidof hyprlock || hyprlock";
 
 function volumeIcon(volume: number, mute: boolean): string {
     if (mute) return "󰝟";

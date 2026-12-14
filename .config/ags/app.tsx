@@ -17,6 +17,8 @@ import { toggleSettings } from "./modules/Settings/settings"
 import { toggleQuickSettings } from "./modules/QuickSettings/quicksettings"
 import { execAsync } from "ags/process"
 import AstalHyprland from "gi://AstalHyprland"
+import { Gtk } from "ags/gtk4"
+import { startBarScale } from "./modules/barScale"
 
 // OSD and dim overlay for every monitor. Monitors come and go (a screen that
 // sleeps or a TV that is switched off counts as unplugged and comes back as a
@@ -128,6 +130,15 @@ app.start({
     res("ok")
   },
   main() {
+    // dark Adwaita no matter what the system prefers: the icons and labels take
+    // their color from the theme and are grey on the light one (e.g. when the
+    // portal doesn't pass on color-scheme = prefer-dark)
+    const gtkSettings = Gtk.Settings.get_default()!
+    gtkSettings.gtk_interface_color_scheme = Gtk.InterfaceColorScheme.DARK
+
+    // size of the bar, from the settings window
+    startBarScale()
+
     // password prompts (replaces hyprpolkitagent)
     startPolkitAgent()
 

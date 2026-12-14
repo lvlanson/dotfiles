@@ -14,6 +14,7 @@ export interface Settings {
     battery: BatteryMode
     batteryPercent: boolean
     lowBatteryWarning: boolean
+    barScale: number            // size of the bar, 1 = the original size
     // quick settings
     showWifi: boolean
     // touchpad
@@ -36,6 +37,7 @@ const DEFAULTS: Settings = {
     battery: "auto",
     batteryPercent: true,
     lowBatteryWarning: true,
+    barScale: 1,
     showWifi: true,
     tapToClick: true,
     naturalScroll: false,
@@ -71,6 +73,14 @@ function writeText(path: string, text: string) {
     GLib.file_set_contents(path, text);
 }
 
+export const BAR_SCALE_MIN = 0.6;
+export const BAR_SCALE_MAX = 1.4;
+
+export function clampBarScale(scale: number): number {
+    if (!Number.isFinite(scale)) return 1;
+    return Math.min(BAR_SCALE_MAX, Math.max(BAR_SCALE_MIN, Math.round(scale * 20) / 20));
+}
+
 function load(): Settings {
     const settings = { ...DEFAULTS };
     try {
@@ -81,6 +91,7 @@ function load(): Settings {
     } catch (err) {
         print("settings: reading", SETTINGS_FILE, "failed:", err);
     }
+    settings.barScale = clampBarScale(settings.barScale);
     return settings;
 }
 

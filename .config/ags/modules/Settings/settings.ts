@@ -10,7 +10,7 @@ import AstalHyprland from "gi://AstalHyprland";
 import AstalPowerProfiles from "gi://AstalPowerProfiles";
 import GLib from "gi://GLib?version=2.0";
 import { mainMonitorName, setMainMonitor } from "../mainMonitor";
-import { getSettings, SCREEN_OFF_WITH_LOCK, Settings, updateSettings } from "./store";
+import { BAR_SCALE_MAX, BAR_SCALE_MIN, clampBarScale, getSettings, SCREEN_OFF_WITH_LOCK, Settings, updateSettings } from "./store";
 
 type Choice<T> = { label: string, value: T };
 
@@ -101,11 +101,36 @@ function barSection(): Gtk.Box {
         { label: "Always", value: "always" },
         { label: "Never", value: "never" },
     ];
+    box.append(barScaleRow());
     box.append(choiceRow("Battery", modes, getSettings().battery, battery => updateSettings({ battery })));
     box.append(note("Auto: shown when this machine has a battery"));
     box.append(settingSwitch("Show percentage", "batteryPercent"));
     box.append(settingSwitch("Warn when the battery runs low", "lowBatteryWarning"));
     return box;
+}
+
+// size of the bar, applied while dragging (modules/barScale.ts)
+function barScaleRow(): Gtk.Box {
+    const row = new Gtk.Box({ spacing: 12, cssClasses: ["st-row"] });
+    row.append(new Gtk.Label({ label: "Size", xalign: 0 }));
+    const scale = new Gtk.Scale({ hexpand: true, drawValue: false, cssClasses: ["qs-scale"] });
+    scale.set_range(BAR_SCALE_MIN, BAR_SCALE_MAX);
+    scale.set_increments(0.05, 0.1);
+    scale.set_value(getSettings().barScale);
+    scale.add_mark(1, Gtk.PositionType.BOTTOM, null);
+    const value = new Gtk.Label({ widthChars: 5, xalign: 1 });
+    const show = () => value.set_label(`${Math.round(getSettings().barScale * 100)}%`);
+    show();
+    scale.connect("value-changed", () => {
+        updateSettings({ barScale: clampBarScale(scale.get_value()) });
+        show();
+    });
+    const reset = new Gtk.Button({ label: "\u{F0450}", cssClasses: ["qs-power"], tooltipText: "Original size" });
+    reset.connect("clicked", () => scale.set_value(1));
+    row.append(scale);
+    row.append(value);
+    row.append(reset);
+    return row;
 }
 
 function quickSettingsSection(): Gtk.Box {

@@ -112,6 +112,8 @@ step_cargo() {
 # links the dotfiles into ~ (hypr, ags, hyprcapture, nvim, walker, .zshrc, .wezterm.lua, ...)
 step_dotfiles() {
     echo "== stowing dotfiles from $DOTFILES"
+    # the zsh theme is a submodule, empty after a clone without --recursive
+    git -C "$DOTFILES" submodule update --init --recursive
     # move anything in the way (e.g. the default config Hyprland writes) to the backup
     local entry target
     for entry in "$DOTFILES"/.config/* "$DOTFILES"/.[!.]*; do

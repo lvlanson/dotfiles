@@ -122,7 +122,7 @@ hl.bind(
 hl.bind(mainMod .. " + CTRL + L", function()
 	hl.dispatch(
 		hl.dsp.exec_cmd(
-			"ln -sf `awww query | sed 's|.*image:||' | sort -u | head -n 1 | tr -d '\n\r '` ~/.config/wallpaper/current_wp.jpg"
+			"ln -sfr `awww query | sed 's|.*image:||' | sort -u | head -n 1 | tr -d '\n\r '` ~/.config/wallpaper/current_wp.jpg"
 		)
 	)
 	-- no second instance if the screen is already locked

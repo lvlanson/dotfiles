@@ -46,14 +46,8 @@ compinit
 
 PATH=$PATH:~/.cargo/bin
 
-# zsh theme
-if [ ! -d ~/.zsh-theme ]; then
-    git clone https://github.com/lvlanson/abhiyan.git ~/.zsh-theme
-    echo source ~/.zsh-theme/zsh-theme.plugin.zsh >> ~/.zshrc
-fi
-source /home/thomas/.zsh-theme/zsh-theme.plugin.zsh
-source /home/thomas/.zsh-theme/zsh-theme.plugin.zsh
-source /home/thomas/.zsh-theme/zsh-theme.plugin.zsh
+# zsh theme: a git submodule of the dotfiles (abhiyan.zsh), stowed to ~/.zsh-theme
+[ -f ~/.zsh-theme/zsh-theme.plugin.zsh ] && source ~/.zsh-theme/zsh-theme.plugin.zsh
 
 # setting up grim 
 export GRIM_DEFAULT_DIR="/tmp/grim/"
