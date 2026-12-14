@@ -18,9 +18,8 @@ import GLib from "gi://GLib?version=2.0";
 import Pango from "gi://Pango?version=1.0";
 import GObject from "gnim/gobject";
 import Island from "../island";
+import { getMainMonitor } from "../mainMonitor";
 
-// popups appear on the monitor of the bar, else on the focused one
-const POPUP_MONITOR = "HDMI-A-1";
 // how long a popup stays when the app doesn't say
 const DEFAULT_POPUP_TIME = 6000;
 // never more popups on screen than this, the oldest make room
@@ -225,7 +224,8 @@ class Popups {
     private ensureWindow() {
         if (this.window) return;
         const focused = AstalHyprland.get_default().get_focused_monitor()?.get_name();
-        const monitor = app.monitors.find(m => m.get_connector() === POPUP_MONITOR)
+        // popups appear on the main monitor (the bar's), else on the focused one
+        const monitor = getMainMonitor()
             ?? app.monitors.find(m => m.get_connector() === focused)
             ?? app.monitors[0];
         this.list = new Gtk.Box({ orientation: Gtk.Orientation.VERTICAL, cssClasses: ["nt-popups"] });

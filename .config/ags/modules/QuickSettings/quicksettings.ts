@@ -9,8 +9,11 @@ import AstalWp from "gi://AstalWp";
 import GObject from "gnim/gobject";
 import Pango from "gi://Pango?version=1.0";
 import Island from "../island";
+import { toggleSettings } from "../Settings/settings";
 import { HueMenu } from "../Hue/hue";
 import { AudioDevices, BluetoothDevices, audioNames, endpointName } from "./devices";
+import { network, strengthIcon, WIFI_OFF, wifiDevice, WifiNetworks } from "./wifi";
+import { getSettings, onSettingsChanged } from "../Settings/store";
 
 const bluetooth = AstalBluetooth.get_default();
 const audio = AstalWp.get_default()!.get_audio()!;
@@ -143,11 +146,20 @@ class EndpointSlider {
     }
 }
 
+let instance: QuickSettings | null = null;
+
+// `ags request quicksettings [wifi]`: opens / closes the panel, optionally on a page
+export function toggleQuickSettings(page?: string) {
+    instance?.toggle(page);
+}
+
 export default class QuickSettings extends Island {
     private stack: Gtk.Stack
     private speaker: EndpointSlider
     private microphone: EndpointSlider
     private btTile: Tile
+    private wifiTile: Tile
+    private wifiPage: WifiNetworks
     private lightsTile: Tile
     private micTile: Tile
     private btDevices: BluetoothDevices
@@ -175,12 +187,16 @@ export default class QuickSettings extends Island {
         this.outputs = new AudioDevices("speaker");
         this.inputs = new AudioDevices("microphone");
         this.hueMenu = new HueMenu();
+        instance = this;
+        this.wifiPage = new WifiNetworks();
+        this.stack.add_named(this.subPage("Wi-Fi", this.wifiPage), "wifi");
         this.stack.add_named(this.subPage("Bluetooth", this.btDevices), "bluetooth");
         this.stack.add_named(this.subPage("Lights", this.hueMenu), "lights");
         this.stack.add_named(this.subPage("Output", this.outputs), "output");
         this.stack.add_named(this.subPage("Input", this.inputs), "input");
 
         // main page
+        this.wifiTile = new Tile("󰖩", "Wi-Fi", true);
         this.btTile = new Tile("󰂯", "Bluetooth", true);
         this.lightsTile = new Tile("󰌵", "Lights", true);
         this.micTile = new Tile("󰍬", "Microphone", false);
@@ -195,6 +211,18 @@ export default class QuickSettings extends Island {
         btPower.connect("pressed", () => bluetooth.get_adapter()?.set_powered(!bluetooth.get_is_powered()));
         this.btTile.button.add_controller(btPower);
         this.btTile.button.set_tooltip_text("Right click: switch bluetooth on / off");
+        // the wifi tile opens its page, a right click switches wifi on or off
+        this.wifiTile.button.connect("clicked", () => {
+            this.wifiPage.open();
+            this.stack.set_visible_child_name("wifi");
+        });
+        const wifiPower = new Gtk.GestureClick({ button: 3 });
+        wifiPower.connect("pressed", () => {
+            const wifi = wifiDevice();
+            wifi?.set_enabled(!wifi.get_enabled());
+        });
+        this.wifiTile.button.add_controller(wifiPower);
+        this.wifiTile.button.set_tooltip_text("Right click: switch Wi-Fi on / off");
         this.lightsTile.button.connect("clicked", () => {
             this.hueMenu.refresh();
             this.stack.set_visible_child_name("lights");
@@ -217,13 +245,45 @@ export default class QuickSettings extends Island {
         this.syncBluetooth();
         this.syncMicTile();
 
+        // wifi: NetworkManager can come up after ags, the access point changes while roaming
+        let boundWifi: unknown = null;
+        const bindWifi = () => {
+            const wifi = network.get_wifi();
+            if (wifi && wifi !== boundWifi) {
+                boundWifi = wifi;
+                for (const prop of ["enabled", "ssid", "strength", "state", "device", "active-access-point"]) {
+                    wifi.connect(`notify::${prop}`, () => this.syncWifi());
+                }
+            }
+            this.syncWifi();
+        };
+        network.connect("notify::wifi", bindWifi);
+        bindWifi();
+        onSettingsChanged((_settings, changed) => {
+            if (changed.includes("showWifi")) this.syncWifi();
+        });
+
         // every opening starts on the main page
         this.popover!.connect("closed", () => {
             this.stack.set_visible_child_name("main");
             this.btDevices.stopScan();
+            this.wifiPage.close();
             this.outputs.cancelRenames();
             this.inputs.cancelRenames();
         });
+    }
+
+    public toggle(page?: string) {
+        const popover = this.popover!;
+        if (popover.get_visible()) {
+            popover.popdown();
+            return;
+        }
+        popover.popup();
+        if (page === "wifi") {
+            this.wifiPage.open();
+            this.stack.set_visible_child_name("wifi");
+        }
     }
 
     private mainPage(): Gtk.Box {
@@ -231,6 +291,12 @@ export default class QuickSettings extends Island {
 
         const header = new Gtk.Box({ spacing: 6 });
         header.append(new Gtk.Label({ label: "Quick settings", cssClasses: ["qs-title"], hexpand: true, xalign: 0 }));
+        const gear = new Gtk.Button({ label: "\u{F0493}", tooltipText: "Settings", cssClasses: ["qs-power"] });
+        gear.connect("clicked", () => {
+            this.popover!.popdown();
+            toggleSettings();
+        });
+        header.append(gear);
         header.append(this.powerButton("󰌾", "Lock", LOCK_CMD, false));
         header.append(this.powerButton("󰒲", "Suspend", "systemctl suspend", false));
         header.append(this.powerButton("󰜉", "Hold to restart", "systemctl reboot", true));
@@ -238,6 +304,7 @@ export default class QuickSettings extends Island {
         page.append(header);
 
         const tiles = new Gtk.Box({ spacing: 8, homogeneous: true });
+        tiles.append(this.wifiTile.button);
         tiles.append(this.btTile.button);
         tiles.append(this.lightsTile.button);
         tiles.append(this.micTile.button);
@@ -322,6 +389,18 @@ export default class QuickSettings extends Island {
         this.syncIsland();
     }
 
+    private syncWifi() {
+        const show = getSettings().showWifi;
+        this.wifiTile.button.set_visible(show);
+        const wifi = wifiDevice();
+        let sub = "Unavailable";
+        if (wifi) {
+            sub = !wifi.get_enabled() ? "Off" : wifi.get_ssid() || "Not connected";
+        }
+        this.wifiTile.update(wifi?.get_enabled() ?? false, sub);
+        this.syncIsland();
+    }
+
     private syncMicTile() {
         const mic = this.microphone?.current;
         const muted = mic?.get_mute() ?? true;
@@ -333,6 +412,12 @@ export default class QuickSettings extends Island {
         if (!this.speaker) {
             return;
         }
+        let wifi = "";
+        const device = wifiDevice();
+        if (getSettings().showWifi && device) {
+            wifi = device.get_enabled() ? (device.get_ssid() ? strengthIcon(device.get_strength()) : "󰤯") : WIFI_OFF;
+            wifi += "  ";
+        }
         let bt = "";
         if (bluetooth.get_is_powered()) {
             bt = bluetooth.get_is_connected() ? "󰂱  " : "󰂯  ";
@@ -340,7 +425,7 @@ export default class QuickSettings extends Island {
         const speaker = this.speaker.current;
         const volume = speaker?.get_volume() ?? 0;
         const mute = speaker?.get_mute() ?? true;
-        this.islandLabel.set_label(`${bt}${volumeIcon(volume, mute)}  ${percent(volume)}`);
+        this.islandLabel.set_label(`${wifi}${bt}${volumeIcon(volume, mute)}  ${percent(volume)}`);
     }
 }
 

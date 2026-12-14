@@ -1,0 +1,166 @@
+// Settings of the settings window (settings.ts). They belong to this machine,
+// not to the dotfiles, so they live in ~/.local/state/ags/settings.json and a
+// laptop and a desktop can differ. What Hyprland and hypridle need is written
+// next to their own state:
+//   ~/.local/state/hypr/device-settings.lua   touchpad (hypr/modules/device-settings.lua)
+//   ~/.local/state/hypr/hypridle.conf         idle timeouts (systemd drop-in for hypridle)
+import { execAsync } from "ags/process";
+import GLib from "gi://GLib?version=2.0";
+
+export type BatteryMode = "auto" | "always" | "never";
+
+export interface Settings {
+    // bar
+    battery: BatteryMode
+    batteryPercent: boolean
+    lowBatteryWarning: boolean
+    // quick settings
+    showWifi: boolean
+    // touchpad
+    tapToClick: boolean
+    naturalScroll: boolean
+    disableWhileTyping: boolean
+    swipe: boolean
+    // idle, in seconds, 0 = never
+    dimAfter: number
+    lockAfter: number
+    screenOffAfter: number      // SCREEN_OFF_WITH_LOCK: 10 s after locking
+    suspendAfter: number
+    suspendOnlyOnBattery: boolean
+}
+
+export const SCREEN_OFF_WITH_LOCK = -1;
+
+// the same as before the settings existed (hypr/hypridle.conf)
+const DEFAULTS: Settings = {
+    battery: "auto",
+    batteryPercent: true,
+    lowBatteryWarning: true,
+    showWifi: true,
+    tapToClick: true,
+    naturalScroll: false,
+    disableWhileTyping: true,
+    swipe: true,
+    dimAfter: 60,
+    lockAfter: 300,
+    screenOffAfter: SCREEN_OFF_WITH_LOCK,
+    suspendAfter: 0,
+    suspendOnlyOnBattery: true,
+};
+
+const STATE = GLib.get_user_state_dir();
+const SETTINGS_FILE = `${STATE}/ags/settings.json`;
+const DEVICE_FILE = `${STATE}/hypr/device-settings.lua`;
+const IDLE_FILE = `${STATE}/hypr/hypridle.conf`;
+const IDLE_BASE = `${GLib.get_home_dir()}/.config/hypr/hypridle.conf`;
+
+const TOUCHPAD_KEYS: Array<keyof Settings> = ["tapToClick", "naturalScroll", "disableWhileTyping", "swipe"];
+const IDLE_KEYS: Array<keyof Settings> = ["dimAfter", "lockAfter", "screenOffAfter", "suspendAfter", "suspendOnlyOnBattery"];
+
+function readText(path: string): string | null {
+    try {
+        const [ok, bytes] = GLib.file_get_contents(path);
+        return ok ? new TextDecoder().decode(bytes) : null;
+    } catch {
+        return null;
+    }
+}
+
+function writeText(path: string, text: string) {
+    GLib.mkdir_with_parents(GLib.path_get_dirname(path), 0o755);
+    GLib.file_set_contents(path, text);
+}
+
+function load(): Settings {
+    const settings = { ...DEFAULTS };
+    try {
+        const saved = JSON.parse(readText(SETTINGS_FILE) ?? "{}");
+        for (const key of Object.keys(DEFAULTS) as Array<keyof Settings>) {
+            if (typeof saved[key] === typeof DEFAULTS[key]) (settings as any)[key] = saved[key];
+        }
+    } catch (err) {
+        print("settings: reading", SETTINGS_FILE, "failed:", err);
+    }
+    return settings;
+}
+
+let current = load();
+const listeners: Array<(settings: Settings, changed: Array<keyof Settings>) => void> = [];
+
+export function getSettings(): Settings {
+    return current;
+}
+
+// called with the keys that changed
+export function onSettingsChanged(listener: (settings: Settings, changed: Array<keyof Settings>) => void) {
+    listeners.push(listener);
+}
+
+export function updateSettings(patch: Partial<Settings>) {
+    const changed = (Object.keys(patch) as Array<keyof Settings>).filter(key => patch[key] !== current[key]);
+    if (changed.length === 0) return;
+    current = { ...current, ...patch };
+    writeText(SETTINGS_FILE, JSON.stringify(current, null, 2) + "\n");
+
+    if (changed.some(key => TOUCHPAD_KEYS.includes(key))) applyTouchpad(changed.includes("swipe"));
+    if (changed.some(key => IDLE_KEYS.includes(key))) applyIdle();
+    for (const listener of listeners) listener(current, changed);
+}
+
+// ---- Hyprland: touchpad switches live, the swipe gesture needs a reload
+function applyTouchpad(reload: boolean) {
+    writeText(DEVICE_FILE, [
+        "-- written by the settings window in the bar (ags/modules/Settings)",
+        "return {",
+        `    tap_to_click = ${current.tapToClick},`,
+        `    natural_scroll = ${current.naturalScroll},`,
+        `    disable_while_typing = ${current.disableWhileTyping},`,
+        `    swipe = ${current.swipe},`,
+        "}",
+        "",
+    ].join("\n"));
+    const command = reload ? ["hyprctl", "reload"] : ["hyprctl", "eval", "apply_device_settings()"];
+    execAsync(command).catch(err => print("settings: applying the touchpad settings failed:", err));
+}
+
+// ---- hypridle: the general block of the dotfiles' hypridle.conf plus listeners for the timeouts
+function applyIdle() {
+    const base = readText(IDLE_BASE) ?? "";
+    const firstListener = base.search(/^listener\s*\{/m);
+    const header = (firstListener >= 0 ? base.slice(0, firstListener) : base).trimEnd();
+
+    const listeners: Array<string> = [];
+    const listener = (timeout: number, lines: Array<string>) =>
+        listeners.push(["listener {", `    timeout = ${timeout}`, ...lines.map(line => `    ${line}`), "}"].join("\n"));
+
+    if (current.dimAfter > 0) {
+        listener(current.dimAfter, ["on-timeout = ags request dim on", "on-resume = ags request dim off"]);
+    }
+    if (current.lockAfter > 0) {
+        listener(current.lockAfter, ["on-timeout = loginctl lock-session"]);
+    }
+    const screenOff = current.screenOffAfter === SCREEN_OFF_WITH_LOCK
+        ? (current.lockAfter > 0 ? current.lockAfter + 10 : 0)
+        : current.screenOffAfter;
+    if (screenOff > 0) {
+        listener(screenOff, [
+            "on-timeout = hyprctl dispatch 'hl.dsp.dpms({ action = \"disable\" })'",
+            "on-resume = hyprctl dispatch 'hl.dsp.dpms({ action = \"enable\" })' && brightnessctl -r",
+        ]);
+    }
+    if (current.suspendAfter > 0) {
+        const script = "~/.config/hypr/scripts/idle-suspend.sh" + (current.suspendOnlyOnBattery ? " battery" : "");
+        listener(current.suspendAfter, [`on-timeout = ${script}`]);
+    }
+
+    writeText(IDLE_FILE, [
+        "# written by the settings window in the bar (ags/modules/Settings),",
+        "# the general block comes from ~/.config/hypr/hypridle.conf",
+        "",
+        header,
+        "",
+        ...listeners.map(block => block + "\n"),
+    ].join("\n"));
+    execAsync(["systemctl", "--user", "restart", "hypridle"])
+        .catch(err => print("settings: restarting hypridle failed:", err));
+}

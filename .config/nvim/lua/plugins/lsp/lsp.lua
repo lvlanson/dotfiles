@@ -96,6 +96,7 @@ return {
 								variableTypes = false,
 								genericTypes = false,
 							},
+							autoImportComletions = true,
 						},
 					},
 				},

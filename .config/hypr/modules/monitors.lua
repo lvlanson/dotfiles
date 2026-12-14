@@ -1,29 +1,33 @@
 -- Monitors and their workspaces
 --
+-- Monitors are known by their description (make, model, serial), never by the
+-- connector (HDMI-A-1, DP-3, eDP-1, ...), so the same config works on any
+-- machine and no matter which port a screen is plugged into.
+--
 -- Every monitor owns WORKSPACES_PER_MONITOR workspaces, named 1 .. 9 on each
 -- monitor. The keys 1-9 select a "slot" on the focused monitor. Hyprland needs
--- unique workspace ids, so the id behind a name is derived from the monitor's
--- position in MONITOR_ORDER (stable across reboots and replugs, unlike monitor
--- ids, which follow the connection order):
---   HDMI-A-1 -> names 1 .. 9, ids  1 .. 9
---   DP-3     -> names 1 .. 9, ids 11 .. 19
---   a monitor not listed below gets the next block of ids (21 .. 29, ...)
+-- unique workspace ids, so every monitor gets its own block of ids the first
+-- time it is seen, kept in the state file: the first monitor 1 .. 9, the next
+-- 11 .. 19, and so on.
+--
+-- The main monitor (picked in the bar's layout panel) has the bar, the
+-- notifications and the focus at startup. Unless one is picked: the built-in
+-- screen of a laptop, else the leftmost monitor.
 
 local WORKSPACES_PER_MONITOR = 9
 -- the block size, 10 keeps the ids readable: the last digit is the slot
 local WORKSPACE_BLOCK = 10
 
--- geometry and layout for each output
+-- geometry and layout of known monitors, by description; any other monitor
+-- gets its preferred mode, is placed automatically and keeps DEFAULT_LAYOUT
 local monitor_setup = {
-    -- LG OLED TV
-    ["HDMI-A-1"] = {
+    ["LG Electronics LG TV SSCR2 0x01010101"] = {
         mode = "3840x2160",
         position = "0x0",
         scale = 1,
         layout = "lua:6_zones",
     },
-    -- LG Monitor
-    ["DP-3"] = {
+    ["LG Electronics LG Ultra HD 0x00005EE8"] = {
         mode = "3840x2160",
         position = "3840x0",
         scale = 1.6,
@@ -31,56 +35,186 @@ local monitor_setup = {
     },
 }
 
--- decides which block of workspace ids a monitor gets
-local MONITOR_ORDER = { "HDMI-A-1", "DP-3" }
-
--- used for any monitor you plug in that has no entry above
 local DEFAULT_LAYOUT = "lua:split_33_67"
 
-for output, cfg in pairs(monitor_setup) do
+hl.monitor({ output = "", mode = "preferred", position = "auto", scale = "auto" })
+for description, cfg in pairs(monitor_setup) do
     hl.monitor({
-        output = output,
+        output = "desc:" .. description,
         mode = cfg.mode,
         position = cfg.position,
         scale = cfg.scale,
     })
 end
 
--- block index per monitor name, unknown monitors are appended on first sight
-local monitor_index = {}
-for i, name in ipairs(MONITOR_ORDER) do
-    monitor_index[name] = i - 1
+-- layouts the bar's layout picker offers ("lua:" = layouts.lua)
+local LAYOUT_CHOICES = { "lua:6_zones", "lua:split_33_67", "dwindle", "monocle" }
+for _, name in ipairs(require("modules.layouts").custom_layouts) do
+    table.insert(LAYOUT_CHOICES, name)
 end
 
-local function index_of(monitor_name)
-    if monitor_index[monitor_name] == nil then
+local function is_choice(layout)
+    for _, choice in ipairs(LAYOUT_CHOICES) do
+        if choice == layout then
+            return true
+        end
+    end
+    return false
+end
+
+-- State, kept across restarts in ~/.local/state/hypr/monitors:
+--   main <description>
+--   block <index> <description>
+--   layout <layout> <description>
+local STATE_DIR = (os.getenv("XDG_STATE_HOME") or (os.getenv("HOME") .. "/.local/state")) .. "/hypr"
+local STATE_FILE = STATE_DIR .. "/monitors"
+local main_description = nil
+local blocks = {}            -- description -> block index
+local picked_layouts = {}    -- description -> layout
+
+local function connected_monitors()
+    return hl.get_monitors() or {}
+end
+
+local function save_state()
+    os.execute("mkdir -p '" .. STATE_DIR .. "'")
+    local file = io.open(STATE_FILE, "w")
+    if not file then
+        return
+    end
+    if main_description then
+        file:write("main " .. main_description .. "\n")
+    end
+    for description, index in pairs(blocks) do
+        file:write("block " .. index .. " " .. description .. "\n")
+    end
+    for description, layout in pairs(picked_layouts) do
+        file:write("layout " .. layout .. " " .. description .. "\n")
+    end
+    file:close()
+end
+
+do
+    local file = io.open(STATE_FILE, "r")
+    if file then
+        for line in file:lines() do
+            local key, rest = line:match("^(%S+)%s+(.+)$")
+            if key == "main" then
+                main_description = rest
+            elseif key == "block" then
+                local index, description = rest:match("^(%d+)%s+(.+)$")
+                if index then
+                    blocks[description] = tonumber(index)
+                end
+            elseif key == "layout" then
+                local layout, description = rest:match("^(%S+)%s+(.+)$")
+                if layout and is_choice(layout) then
+                    picked_layouts[description] = layout
+                end
+            end
+        end
+        file:close()
+    else
+        -- first start with this file: keep the ids this desktop had before
+        -- (TV 1 .. 9, LG monitor 11 .. 19) and the layouts picked by connector
+        local index = 0
+        for _, description in ipairs({ "LG Electronics LG TV SSCR2 0x01010101", "LG Electronics LG Ultra HD 0x00005EE8" }) do
+            for _, monitor in ipairs(connected_monitors()) do
+                if monitor.description == description then
+                    blocks[description] = index
+                    index = index + 1
+                end
+            end
+        end
+        local old = io.open(STATE_DIR .. "/monitor-layouts", "r")
+        if old then
+            for line in old:lines() do
+                local output, layout = line:match("^(%S+)%s+(%S+)$")
+                for _, monitor in ipairs(connected_monitors()) do
+                    if monitor.name == output and is_choice(layout) then
+                        picked_layouts[monitor.description] = layout
+                    end
+                end
+            end
+            old:close()
+            os.remove(STATE_DIR .. "/monitor-layouts")
+        end
+        save_state()
+    end
+end
+
+local function description_of(monitor_name)
+    for _, monitor in ipairs(connected_monitors()) do
+        if monitor.name == monitor_name then
+            return monitor.description
+        end
+    end
+    return nil
+end
+
+-- block index of a monitor, a new monitor gets the next free block
+local function block_of(description)
+    if blocks[description] == nil then
         local next_index = 0
-        for _, index in pairs(monitor_index) do
+        for _, index in pairs(blocks) do
             next_index = math.max(next_index, index + 1)
         end
-        monitor_index[monitor_name] = next_index
+        blocks[description] = next_index
+        save_state()
     end
-    return monitor_index[monitor_name]
+    return blocks[description]
 end
 
--- workspace id for slot (1 .. WORKSPACES_PER_MONITOR) on the given monitor
+-- workspace id for slot (1 .. WORKSPACES_PER_MONITOR) on the given monitor (connector name)
 local function workspace_id(monitor_name, slot)
-    return index_of(monitor_name) * WORKSPACE_BLOCK + slot
+    return block_of(description_of(monitor_name) or monitor_name) * WORKSPACE_BLOCK + slot
 end
+
+local function is_builtin(monitor)
+    return monitor.name:match("^eDP") or monitor.name:match("^LVDS") or monitor.name:match("^DSI")
+end
+
+-- the connected main monitor: the picked one, else a laptop's screen, else the leftmost
+local function main_monitor()
+    local monitors = connected_monitors()
+    for _, monitor in ipairs(monitors) do
+        if monitor.description == main_description then
+            return monitor
+        end
+    end
+    for _, monitor in ipairs(monitors) do
+        if is_builtin(monitor) then
+            return monitor
+        end
+    end
+    table.sort(monitors, function(a, b) return a.x < b.x end)
+    return monitors[1]
+end
+
+local function layout_of(monitor)
+    local cfg = monitor_setup[monitor.description]
+    return picked_layouts[monitor.description] or (cfg and cfg.layout) or DEFAULT_LAYOUT
+end
+
+-- the rules per monitor, replaced when its layout changes
+local rules = {}
 
 local function create_workspaces(monitor)
-    local cfg = monitor_setup[monitor.name]
-    local layout = (cfg and cfg.layout) or DEFAULT_LAYOUT
+    local layout = layout_of(monitor)
+    for _, rule in ipairs(rules[monitor.name] or {}) do
+        rule:set_enabled(false)
+    end
+    rules[monitor.name] = {}
 
     for slot = 1, WORKSPACES_PER_MONITOR do
-        hl.workspace_rule({
+        table.insert(rules[monitor.name], hl.workspace_rule({
             workspace = tostring(workspace_id(monitor.name, slot)),
             monitor = monitor.name,
             layout = layout,
             default = (slot == 1),
             -- every monitor shows its own 1 .. 9, the ids behind them stay unique
             default_name = tostring(slot),
-        })
+        }))
     end
 end
 
@@ -91,9 +225,15 @@ local function owner_of(id)
         return nil
     end
     local index = (id - slot) / WORKSPACE_BLOCK
-    for name, i in pairs(monitor_index) do
+    for _, monitor in ipairs(connected_monitors()) do
+        if blocks[monitor.description] == index then
+            return monitor.name, slot
+        end
+    end
+    -- a monitor that is not connected right now
+    for _, i in pairs(blocks) do
         if i == index then
-            return name, slot
+            return "", slot
         end
     end
     return nil
@@ -161,6 +301,77 @@ hl.on("monitor.added", function(monitor)
     end
 end)
 
+-- Shows a workspace on its monitor without moving the keyboard focus or the
+-- cursor there (used by the bar's workspace indicator through
+-- `hyprctl eval 'show_workspace(12)'`). On the focused monitor it is a plain switch.
+function show_workspace(id)
+    local window = hl.get_active_window()
+    local monitor = hl.get_active_monitor()
+    local cursor = hl.get_cursor_pos()
+
+    hl.dispatch(hl.dsp.focus({ workspace = id }))
+    -- the workspace opened on the monitor that already had the focus: nothing to restore
+    local now = hl.get_active_monitor()
+    if not monitor or not now or now.name == monitor.name then
+        return
+    end
+
+    -- the focus goes back to the window that had it, or to its monitor if it had none
+    if window then
+        hl.dispatch(hl.dsp.focus({ window = "address:" .. window.address }))
+    else
+        hl.dispatch(hl.dsp.focus({ monitor = monitor.name }))
+    end
+    if cursor then
+        hl.dispatch(hl.dsp.cursor.move({ x = cursor.x, y = cursor.y }))
+    end
+end
+
+-- Layout panel in the bar (ags/modules/Layouts), connector names are only
+-- used to talk to the bar, everything is stored by description:
+--   hyprctl eval "set_monitor_layout('DP-3', 'lua:6_zones')"
+--   hyprctl eval "set_main_monitor('DP-3')"
+--   hyprctl repl "return main_monitor()"      -> "<output>"
+--   hyprctl repl "return monitor_layouts()"   -> "choices|<layout>,...;main|<output>;<output>|<layout>;..."
+function set_monitor_layout(monitor_name, layout)
+    if not is_choice(layout) then
+        return false
+    end
+    for _, monitor in ipairs(connected_monitors()) do
+        if monitor.name == monitor_name then
+            picked_layouts[monitor.description] = layout
+            save_state()
+            create_workspaces(monitor)
+            return true
+        end
+    end
+    return false
+end
+
+function set_main_monitor(monitor_name)
+    local description = description_of(monitor_name)
+    if not description then
+        return false
+    end
+    main_description = description
+    save_state()
+    return true
+end
+
+-- global for the bar, main_monitor in the module table is the monitor object
+function main_monitor_name()
+    local monitor = main_monitor()
+    return monitor and monitor.name or ""
+end
+
+function monitor_layouts()
+    local parts = { "choices|" .. table.concat(LAYOUT_CHOICES, ","), "main|" .. main_monitor_name() }
+    for _, monitor in ipairs(connected_monitors()) do
+        parts[#parts + 1] = monitor.name .. "|" .. layout_of(monitor)
+    end
+    return table.concat(parts, ";")
+end
+
 -- workspace id for a slot on the focused monitor
 local function active_workspace_id(slot)
     local monitor = hl.get_active_monitor()
@@ -175,4 +386,5 @@ return {
     workspace_id = workspace_id,
     active_workspace_id = active_workspace_id,
     repair_workspaces = repair_workspaces,
+    main_monitor = main_monitor,
 }

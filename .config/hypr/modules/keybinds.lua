@@ -106,6 +106,17 @@ hl.bind(
 )
 hl.bind("XF86AudioMute", hl.dsp.exec_cmd("wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle"), desc("Media: Mute"))
 hl.bind("XF86AudioMicMute", hl.dsp.exec_cmd("wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle"), desc("Media: Mute microphone"))
+-- brightness of a laptop's screen (no effect without a backlight), shown in the OSD
+hl.bind(
+	"XF86MonBrightnessUp",
+	hl.dsp.exec_cmd("brightnessctl -c backlight -e4 -n2 set 5%+ && ags request osd brightness"),
+	desc("Media: Brightness up / down", { repeating = true })
+)
+hl.bind(
+	"XF86MonBrightnessDown",
+	hl.dsp.exec_cmd("brightnessctl -c backlight -e4 -n2 set 5%- && ags request osd brightness"),
+	desc("Media: Brightness up / down", { repeating = true })
+)
 
 -- SYSTEM
 hl.bind(mainMod .. " + CTRL + L", function()
@@ -118,11 +129,11 @@ hl.bind(mainMod .. " + CTRL + L", function()
 	hl.dispatch(hl.dsp.exec_cmd("pidof hyprlock || hyprlock"))
 end, desc("System: Lock screen"))
 hl.bind(mainMod .. " + Escape", hl.dsp.exec_cmd("systemctl suspend"), desc("System: Suspend"))
-hl.bind(mainMod .. " + CTRL + Escape", hl.dsp.exec_cmd("shutdown now"), desc("System: Shut down"))
+hl.bind(mainMod .. " + CTRL + Escape", hl.dsp.exec_cmd("ags request power shutdown"), desc("System: Shut down (asks first)"))
 hl.bind(
 	mainMod .. " + M",
-	hl.dsp.exec_cmd("command -v hyprshutdown >/dev/null 2>&1 && hyprshutdown || hyprctl dispatch 'hl.dsp.exit()'"),
-	desc("System: Log out (exit Hyprland)")
+	hl.dsp.exec_cmd("ags request power logout"),
+	desc("System: Log out (asks first)")
 )
 -- restart the bar (ags) / reload the hyprland config
 hl.bind(mainMod .. " + R", hl.dsp.exec_cmd("ags quit; ags run"), desc("System: Restart the bar"))

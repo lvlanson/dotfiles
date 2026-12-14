@@ -10,7 +10,7 @@ export default class Tray extends Gtk.Box {
     constructor() {
         super();
 
-        this.tray = new AstalTray.Tray();
+        this.tray = AstalTray.get_default();
         this.tray.connect("item-added", (_, itemId: string) => { this.addItem(itemId) });
         this.tray.connect("item-removed", (_, itemId: string) => { this.removeItem(itemId) });
         this.trayItems = new Map<string, Gtk.MenuButton>();

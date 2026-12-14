@@ -1,0 +1,65 @@
+@use "../../variables";
+
+$muted-fg: rgb(196, 202, 214);
+
+.ly-output {
+  font-weight: normal;
+  color: rgba(196, 202, 214, 0.6);
+}
+
+.ly-tile {
+  padding: 10px 8px 8px 8px;
+}
+
+// the drawing of a layout: light boxes, dark ones on the lit-up tile
+.ly-preview {
+  min-height: 36px;
+}
+
+.ly-cell {
+  min-width: 6px;
+  min-height: 6px;
+  border-radius: 3px;
+  background-color: rgba(196, 202, 214, 0.35);
+}
+
+.qs-tile-on .ly-cell {
+  background-color: rgba(15, 26, 32, 0.55);
+}
+
+.ly-label {
+  font-weight: bold;
+}
+
+.qs-tile:not(.qs-tile-on) .ly-label {
+  color: variables.$fg-color;
+}
+
+.ly-hint {
+  font-size: 12px;
+}
+
+// editor
+.ly-editor {
+  padding: 22px;
+}
+
+.ly-name {
+  min-width: 260px;
+  margin-left: 12px;
+}
+
+.ly-delete {
+  color: rgb(255, 180, 170);
+}
+
+// main monitor pill next to the monitor name
+.ly-main {
+  font-size: 12px;
+  padding: 2px 10px;
+}
+
+.ly-main-on {
+  background-color: variables.$highlight-color;
+  color: rgb(15, 26, 32);
+}

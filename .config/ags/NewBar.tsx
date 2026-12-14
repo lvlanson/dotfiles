@@ -1,7 +1,7 @@
 import app from "ags/gtk4/app"
 import Astal from "gi://Astal?version=4.0"
 import Gdk from "gi://Gdk?version=4.0"
-import { onCleanup, onMount } from "ags"
+import { Accessor, onCleanup, onMount } from "ags"
 import Tray from "./modules/Tray/tray";
 import QuickSettings from "./modules/QuickSettings/quicksettings";
 
@@ -13,8 +13,10 @@ import SystemMonitor from "./modules/SystemMonitor/systemmonitor";
 import MusicDownloader from "./modules/MusicDownloader/musicdownloader";
 import Caffeine from "./modules/Caffeine/caffeine";
 import Notifications from "./modules/Notifications/notifications";
+import Layouts from "./modules/Layouts/layouts";
+import Battery from "./modules/Battery/battery";
 
-export default function Bar({ gdkmonitor }: { gdkmonitor: Gdk.Monitor }) {
+export default function Bar({ gdkmonitor }: { gdkmonitor: Gdk.Monitor | Accessor<Gdk.Monitor> }) {
   let win: Astal.Window
   const { TOP, LEFT, RIGHT } = Astal.WindowAnchor
   onCleanup(() => {
@@ -41,8 +43,10 @@ export default function Bar({ gdkmonitor }: { gdkmonitor: Gdk.Monitor }) {
           <MusicDownloader />
           <SystemMonitor />
           <Caffeine />
+          <Layouts />
           <Tray />
           <Notifications />
+          <Battery />
           <QuickSettings />
         </box>
       </centerbox>

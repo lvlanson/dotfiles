@@ -1,0 +1,71 @@
+@use "../../variables";
+
+$muted-fg: rgb(196, 202, 214);
+$tile-bg: rgb(58, 58, 72);
+$on-fg: rgb(15, 26, 32);
+
+.st-card {
+  padding: 26px 30px;
+}
+
+.st-note {
+  font-size: 12px;
+  color: $muted-fg;
+}
+
+// segmented choice: tiles side by side, the picked one lit up
+.st-choices {
+  border-radius: 12px;
+  background-color: $tile-bg;
+  padding: 3px;
+}
+
+.st-choice {
+  all: unset;
+  padding: 6px 10px;
+  border-radius: 9px;
+  font-size: 13px;
+  color: $muted-fg;
+  transition: background-color variables.$animation-speed;
+}
+
+.st-choice label {
+  margin: 0;
+}
+
+.st-choice:hover {
+  background-color: rgba(255, 255, 255, 0.06);
+}
+
+.st-choice.st-choice-on {
+  background-color: variables.$highlight-color;
+  color: $on-fg;
+  font-weight: bold;
+}
+
+.st-card switch {
+  border-radius: 999px;
+  background-color: $tile-bg;
+  border: none;
+}
+
+.st-card switch:checked {
+  background-color: variables.$highlight-color;
+}
+
+.st-card switch slider {
+  border-radius: 999px;
+  background-image: none;
+  background-color: $muted-fg;
+  border: none;
+  box-shadow: none;
+}
+
+.st-card switch:checked slider {
+  background-color: $on-fg;
+}
+
+// battery island
+.battery-low label {
+  color: rgb(255, 150, 140);
+}

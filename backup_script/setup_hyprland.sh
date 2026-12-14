@@ -31,6 +31,7 @@ fonts=(otf-geist-mono-nerd          # terminal, hyprlock
 hyprland=(hyprland hyprlock hypridle hyprsunset
     xdg-desktop-portal-hyprland xdg-desktop-portal-gtk qt6-wayland
     wl-clipboard grim slurp playerctl brightnessctl socat
+    power-profiles-daemon           # power profile in the settings window
     pipewire pipewire-pulse wireplumber bluez bluez-utils)
 
 # ags shell: runtime libraries (the Astal libs come from the AUR, see ags_aur)
@@ -53,7 +54,8 @@ nvim_packages=(neovim python-black python-isort stylua tree-sitter-cli
 ags_aur=(aylurs-gtk-shell-git
     libastal-4-git libastal-io-git libastal-gjs-git
     libastal-hyprland-git libastal-wireplumber-git libastal-bluetooth-git
-    libastal-tray-git libastal-notifd-git)
+    libastal-tray-git libastal-notifd-git libastal-apps-git libastal-mpris-git
+    libastal-battery-git libastal-powerprofiles-git libastal-network-git)
 
 aur_packages=(awww-git waypaper
     walker elephant elephant-providerlist elephant-desktopapplications
@@ -146,11 +148,34 @@ step_services() {
     systemctl --user mask swaync.service
     systemctl --user disable --now dunst.service mako.service 2>/dev/null || true
 
+    # the drop-in makes hypridle read the settings window's timeouts; a link to the
+    # file with an absolute path, systemd ignores a drop-in directory linked by stow
+    mkdir -p "$HOME/.config/systemd/user/hypridle.service.d"
+    ln -sfn "$HOME/.config/hypr/systemd/hypridle-settings.conf" \
+        "$HOME/.config/systemd/user/hypridle.service.d/settings.conf"
+    systemctl --user daemon-reload
     systemctl --user enable --now hypridle.service
     elephant service enable || true
     systemctl --user enable --now elephant.service
     sudo systemctl enable bluetooth.service
     sudo systemctl enable mullvad-daemon.service
+    sudo systemctl enable --now power-profiles-daemon.service
+}
+
+# only on machines with a battery: Wi-Fi through NetworkManager (a desktop on a
+# cable keeps systemd-networkd). Battery, brightness, touchpad and idle are in
+# the bar's settings window (gear in quick settings).
+step_laptop() {
+    if ! compgen -G "/sys/class/power_supply/BAT*" >/dev/null; then
+        echo "== no battery, skipping the laptop step"
+        return
+    fi
+    echo "== laptop: NetworkManager for Wi-Fi"
+    sudo pacman -S --needed --noconfirm networkmanager
+    if systemctl is-enabled --quiet systemd-networkd.service 2>/dev/null; then
+        echo "   systemd-networkd is enabled too, disable it (or NetworkManager) so they don't fight over the interfaces"
+    fi
+    sudo systemctl enable --now NetworkManager.service
 }
 
 step_zsh() {
@@ -225,7 +250,7 @@ step_sddm() {
 }
 
 # order matters: dotfiles before plugins (update-plugins.sh and the theme patch live in the dotfiles)
-STEPS=(system aur flatpak cargo dotfiles plugins services zsh apps sddm)
+STEPS=(system aur flatpak cargo dotfiles plugins services laptop zsh apps sddm)
 
 if [ $# -eq 0 ]; then
     set -- "${STEPS[@]}"

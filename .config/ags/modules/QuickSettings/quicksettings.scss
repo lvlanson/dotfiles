@@ -219,3 +219,39 @@ scale.qs-scale slider {
   color: rgb(255, 180, 170);
   font-size: 12px;
 }
+
+// wifi page
+.wifi-strength {
+  font-size: 16px;
+  min-width: 22px;
+}
+
+.wifi-error {
+  color: rgb(255, 150, 140);
+}
+
+.wifi-password {
+  padding: 0 4px 4px 4px;
+}
+
+switch.qs-switch {
+  border-radius: 999px;
+  background-color: $tile-bg;
+  border: none;
+}
+
+switch.qs-switch:checked {
+  background-color: variables.$highlight-color;
+}
+
+switch.qs-switch slider {
+  border-radius: 999px;
+  background-image: none;
+  background-color: $muted-fg;
+  border: none;
+  box-shadow: none;
+}
+
+switch.qs-switch:checked slider {
+  background-color: rgb(15, 26, 32);
+}

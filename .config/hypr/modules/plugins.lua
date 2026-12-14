@@ -21,6 +21,17 @@ local function is_loaded(name)
     return false
 end
 
+-- "<output> first <id>" for every monitor: its own 9 workspaces (monitors.lua)
+local function expo_workspaces()
+    local monitors = require("modules.monitors")
+    local parts = {}
+    for _, monitor in ipairs(hl.get_monitors() or {}) do
+        parts[#parts + 1] = monitor.name .. " first " .. monitors.workspace_id(monitor.name, 1)
+    end
+    parts[#parts + 1] = "center current"
+    return table.concat(parts, ", ")
+end
+
 if is_loaded("hyprexpo") then
     hl.config({
         plugin = {
@@ -30,7 +41,7 @@ if is_loaded("hyprexpo") then
                 gaps_in = 8,
                 gaps_out = 0,
                 bg_col = "rgb(111111)",
-                workspace_method = "HDMI-A-1 first 1, DP-3 first 11, center current",
+                workspace_method = expo_workspaces(),
                 -- label the tiles 1 .. 9 like the workspace names
                 label_text_mode = "token",
                 label_token_map = "1,2,3,4,5,6,7,8,9",
@@ -40,6 +51,11 @@ if is_loaded("hyprexpo") then
             },
         },
     })
+
+    -- a monitor plugged in later needs its line too
+    hl.on("monitor.added", function()
+        hl.config({ plugin = { hyprexpo = { workspace_method = expo_workspaces() } } })
+    end)
 
     -- overview on every monitor, click a tile or use the arrow keys + enter
     hl.bind(mainMod .. " + Tab", function()
