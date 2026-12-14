@@ -4,113 +4,118 @@ import GLib from "gi://GLib?version=2.0";
 import { Gtk } from "ags/gtk4";
 import GObject from "gnim/gobject";
 
+// Caffeine: keeps the screens from dimming, locking and turning off while on.
+// It asks hypridle for an idle inhibit over org.freedesktop.ScreenSaver (the
+// same way video players do) instead of stopping hypridle, so locking before
+// suspend keeps working. The inhibit ends with the D-Bus connection, so it
+// can't outlive ags.
+const BUS_NAME = "org.freedesktop.ScreenSaver";
+const OBJECT_PATH = "/org/freedesktop/ScreenSaver";
+
+const ICON_OFF = "󰾪";
+const ICON_ON = "󰅶";
+
 export default class Caffeine extends Island {
-  private dbusProxy: Gio.DBusProxy | null = null
-  private isServiceActive: boolean = false
+    private proxy: Gio.DBusProxy | null = null
+    private cookie: number | null = null
+    private busy: boolean = false
 
-  constructor() {
-    // 󰾪󰅶
-    const label = "󰾪";
-    super(label, false);
-    this.islandLabel.set_margin_end(4);
-    this.initMonitor().catch(err => {
-      const error = err as Error;
-      this.islandLabel.set_label(" ");
-      print(error);
-    });
+    constructor() {
+        super(ICON_OFF, false);
+        this.islandLabel.set_margin_end(4);
+        this.set_tooltip_text("Caffeine: off");
 
-    const gesture = new Gtk.GestureClick();
-    gesture.connect("pressed", _ => {
-      if (this.isServiceActive) {
-        this.stopCaffeine();
-      } else {
-        this.startCaffeine();
-      }
-    });
-    this.add_controller(gesture);
-  }
+        // hypridle owns the name; if it restarts, its inhibits are gone
+        Gio.bus_watch_name(
+            Gio.BusType.SESSION,
+            BUS_NAME,
+            Gio.BusNameWatcherFlags.NONE,
+            () => this.connectProxy(),
+            () => {
+                this.proxy = null;
+                this.setState(null);
+            },
+        );
 
-  private async initMonitor() {
-    const busType = Gio.BusType.SESSION;
-
-    const managerProxy = Gio.DBusProxy.new_for_bus_sync(
-      busType,
-      Gio.DBusProxyFlags.NONE,
-      null,
-      "org.freedesktop.systemd1",
-      "/org/freedesktop/systemd1",
-      "org.freedesktop.systemd1.Manager",
-      null
-    );
-
-    const res = managerProxy.call_sync(
-      "GetUnit",
-      new GLib.Variant("(s)", ["hypridle.service"]),
-      Gio.DBusCallFlags.NONE,
-      -1,
-      null
-    );
-
-    const [unitPath] = res.deepUnpack() as [string];
-
-    this.dbusProxy = Gio.DBusProxy.new_for_bus_sync(
-      busType,
-      Gio.DBusProxyFlags.NONE,
-      null,
-      "org.freedesktop.systemd1",
-      unitPath,
-      "org.freedesktop.systemd1.Unit",
-      null);
-
-    const variant = this.dbusProxy.get_cached_property("ActiveState");
-    if (variant) {
-      const state = variant.deepUnpack() as string;
-      this.onStateChanged(state);
+        const gesture = new Gtk.GestureClick();
+        gesture.connect("pressed", () => this.toggle());
+        this.add_controller(gesture);
     }
 
-    this.dbusProxy.connect("g-properties-changed", (_proxy: Gio.DBusProxy, changedProps: GLib.Variant) => {
-      const unpacked = changedProps.deepUnpack() as Record<string, GLib.Variant>;
-      if ("ActiveState" in unpacked) {
-        const state = unpacked["ActiveState"].unpack() as string;
-        this.onStateChanged(state);
-        print(state, this.isServiceActive);
-      }
-    });
-  }
-
-  private onStateChanged(state: string) {
-    this.isServiceActive = state === "active";
-    this.islandLabel.set_label(this.isServiceActive ? "󰾪" : "󰅶");
-    if (this.isServiceActive) {
-      this.islandLabel.remove_css_class("glow-color");
-    } else {
-      this.islandLabel.add_css_class("glow-color");
+    private connectProxy() {
+        Gio.DBusProxy.new_for_bus(
+            Gio.BusType.SESSION,
+            Gio.DBusProxyFlags.DO_NOT_LOAD_PROPERTIES | Gio.DBusProxyFlags.DO_NOT_CONNECT_SIGNALS,
+            null,
+            BUS_NAME,
+            OBJECT_PATH,
+            BUS_NAME,
+            null,
+            (_source, result) => {
+                try {
+                    this.proxy = Gio.DBusProxy.new_for_bus_finish(result);
+                } catch (err) {
+                    print("caffeine: connecting to hypridle failed:", err);
+                }
+            },
+        );
     }
-  }
 
-  private startCaffeine() {
-    if (this.dbusProxy === null) { return }
+    private toggle() {
+        if (this.busy || this.proxy === null) {
+            return;
+        }
+        this.busy = true;
+        const proxy = this.proxy;
+        if (this.cookie === null) {
+            proxy.call(
+                "Inhibit",
+                new GLib.Variant("(ss)", ["Caffeine", "Caffeine mode is on"]),
+                Gio.DBusCallFlags.NONE,
+                -1,
+                null,
+                (_proxy, result) => {
+                    try {
+                        const [cookie] = proxy.call_finish(result).deepUnpack() as [number];
+                        this.setState(cookie);
+                    } catch (err) {
+                        print("caffeine: inhibit failed:", err);
+                    }
+                    this.busy = false;
+                },
+            );
+        } else {
+            proxy.call(
+                "UnInhibit",
+                new GLib.Variant("(u)", [this.cookie]),
+                Gio.DBusCallFlags.NONE,
+                -1,
+                null,
+                (_proxy, result) => {
+                    try {
+                        proxy.call_finish(result);
+                    } catch (err) {
+                        print("caffeine: uninhibit failed:", err);
+                    }
+                    this.setState(null);
+                    this.busy = false;
+                },
+            );
+        }
+    }
 
-    this.dbusProxy.call_sync(
-      "Start",
-      new GLib.Variant("(s)", ["replace"]),
-      Gio.DBusCallFlags.NONE,
-      -1,
-      null
-    );
-  }
-
-  private stopCaffeine() {
-    if (this.dbusProxy === null) { return }
-
-    this.dbusProxy.call_sync(
-      "Stop",
-      new GLib.Variant("(s)", ["replace"]),
-      Gio.DBusCallFlags.NONE,
-      -1,
-      null
-    );
-  }
+    // cookie: the inhibit held, null when caffeine is off
+    private setState(cookie: number | null) {
+        this.cookie = cookie;
+        const on = cookie !== null;
+        this.islandLabel.set_label(on ? ICON_ON : ICON_OFF);
+        this.set_tooltip_text(on ? "Caffeine: on, the screens stay awake" : "Caffeine: off");
+        if (on) {
+            this.islandLabel.add_css_class("glow-color");
+        } else {
+            this.islandLabel.remove_css_class("glow-color");
+        }
+    }
 }
 
 GObject.registerClass({ GTypeName: "Caffeine" }, Caffeine);

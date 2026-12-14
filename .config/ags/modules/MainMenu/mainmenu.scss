@@ -46,3 +46,18 @@
 .indicator-active {
   transform: rotate(90deg) translateX(-5px);
 }
+
+.audio-header {
+  font-weight: bold;
+  margin-top: 4px;
+}
+
+.audio-default label {
+  font-weight: bold;
+}
+
+.audio-rename-entry {
+  min-height: 0;
+  padding: 0px 5px;
+  margin: 0px 5px;
+}

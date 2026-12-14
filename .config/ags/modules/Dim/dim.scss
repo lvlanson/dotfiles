@@ -1,0 +1,11 @@
+// the transition of the target state is used, so fading in is slow and fading out quick
+.dim-overlay {
+  background-color: black;
+  opacity: 0;
+  transition: opacity 0.3s ease-out;
+}
+
+.dim-overlay.dimmed {
+  opacity: 0.5;
+  transition: opacity 2s ease-in-out;
+}

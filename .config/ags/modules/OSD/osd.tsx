@@ -53,7 +53,14 @@ class OsdWindowClass extends Astal.Window {
     private initOsd() {
         if (this._soundBox.speakers) {
             this._soundBox.speakers.connect("notify::volume", () => this.triggerVolumeChangeOsd())
-            this._soundBox.speakers.connect("notify::mute", () => this.triggerMuteOsd())
+            this._soundBox.speakers.connect("notify::mute", () => {
+                // unmuting shows the volume again instead of "Muted"
+                if (this._soundBox.speakers.get_mute()) {
+                    this.triggerMuteOsd();
+                } else {
+                    this.triggerVolumeChangeOsd();
+                }
+            })
         }
     }
 

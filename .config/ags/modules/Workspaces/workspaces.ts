@@ -1,0 +1,125 @@
+import AstalHyprland from "gi://AstalHyprland";
+import GLib from "gi://GLib?version=2.0";
+import Gtk from "gi://Gtk?version=4.0";
+import GObject from "gnim/gobject";
+import { execAsync } from "ags/process";
+
+// shows the workspaces in use, one group per monitor (left to right),
+// the focused workspace glows, the ones shown on the other monitors are highlighted
+export default class Workspaces extends Gtk.Box {
+    private hypr: AstalHyprland.Hyprland = AstalHyprland.get_default();
+    private handlers: Array<number> = [];
+    private rebuildQueued: boolean = false;
+
+    constructor() {
+        super({
+            cssClasses: ["workspaces"],
+            spacing: 4,
+        });
+
+        const signals = [
+            "workspace-added",
+            "workspace-removed",
+            "client-added",
+            "client-removed",
+            "client-moved",
+            "monitor-added",
+            "monitor-removed",
+            "notify::focused-workspace",
+        ];
+        for (const signal of signals) {
+            this.handlers.push(this.hypr.connect(signal, () => this.queueRebuild()));
+        }
+        this.connect("destroy", () => {
+            for (const id of this.handlers) {
+                this.hypr.disconnect(id);
+            }
+        });
+
+        this.rebuild();
+    }
+
+    // several signals arrive per change, rebuild once they are all handled
+    private queueRebuild() {
+        if (this.rebuildQueued) {
+            return;
+        }
+        this.rebuildQueued = true;
+        GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
+            this.rebuildQueued = false;
+            this.rebuild();
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
+    private rebuild() {
+        let child = this.get_first_child();
+        while (child) {
+            const next = child.get_next_sibling();
+            this.remove(child);
+            child = next;
+        }
+
+        const focusedId = this.hypr.get_focused_workspace()?.get_id();
+        const monitors = this.hypr.get_monitors().sort((a, b) => a.get_x() - b.get_x());
+        const workspaces = this.hypr.get_workspaces()
+            .filter(ws => ws.get_id() > 0) // skip special workspaces
+            .sort((a, b) => a.get_id() - b.get_id());
+
+        monitors.forEach((monitor, index) => {
+            const visibleId = monitor.get_active_workspace()?.get_id();
+            const group = new Gtk.Box({
+                cssClasses: ["workspace-group"],
+                spacing: 2,
+                tooltipText: monitor.get_name(),
+            });
+
+            for (const ws of workspaces) {
+                if (ws.get_monitor()?.get_name() !== monitor.get_name()) {
+                    continue;
+                }
+                const id = ws.get_id();
+                const occupied = ws.get_clients().length > 0;
+                if (!occupied && id !== visibleId) {
+                    continue;
+                }
+                group.append(this.createButton(id, ws.get_name(), {
+                    focused: id === focusedId,
+                    visible: id === visibleId,
+                    occupied,
+                }));
+            }
+
+            if (index > 0) {
+                this.append(new Gtk.Label({ label: "│", cssClasses: ["workspace-separator"] }));
+            }
+            this.append(group);
+        });
+    }
+
+    // name: set per monitor by hypr/modules/monitors.lua (1 .. 9 on every monitor)
+    private createButton(id: number, name: string, state: { focused: boolean, visible: boolean, occupied: boolean }): Gtk.Button {
+        const classes = ["workspace-button"];
+        if (state.focused) {
+            classes.push("workspace-focused");
+        } else if (state.visible) {
+            classes.push("workspace-visible");
+        }
+        if (!state.occupied) {
+            classes.push("workspace-empty");
+        }
+
+        const button = new Gtk.Button({
+            label: name,
+            cssClasses: classes,
+            tooltipText: `Workspace ${id}`,
+        });
+        button.connect("clicked", () => {
+            execAsync(["hyprctl", "dispatch", `hl.dsp.focus({ workspace = ${id} })`])
+                .catch(err => print("focusing workspace", id, "failed:", err));
+        });
+        return button;
+    }
+}
+
+GObject.registerClass({ GTypeName: "Workspaces" }, Workspaces);

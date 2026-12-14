@@ -1,15 +1,22 @@
 //
 import { Gdk, Gtk } from "ags/gtk4";
 import { execAsync } from "ags/process";
-import { timeout } from "ags/time";
+import { timeout, Timer } from "ags/time";
 import AstalBluetooth from "gi://AstalBluetooth?version=0.1";
+import AstalWp from "gi://AstalWp";
+import Gio from "gi://Gio?version=2.0";
+import GLib from "gi://GLib?version=2.0";
 import GObject from "gnim/gobject";
-import { sleep } from "../Hue/controller/hueController";
 import Pango from "gi://Pango?version=1.0";
 import Island from "../island";
 import { ButtonManager, MenuButton } from "../utilities";
 
 const bluetoothController = AstalBluetooth.get_default();
+const audioController = AstalWp.get_default()!.get_audio()!;
+
+// promisify Gio functions
+Gio._promisify(Gio.File.prototype, "load_contents_async", "load_contents_finish");
+Gio._promisify(Gio.File.prototype, "replace_contents_async");
 
 export default class Menu extends Island {
     private lastRow?: Gtk.Box
@@ -20,12 +27,18 @@ export default class Menu extends Island {
         this.popover.set_halign(Gtk.Align.END);
         const bluetooth = new BluetoothMenuItem("󰂯", "Bluetooth");
         const power = new PowerItem();
-        const something = new MenuItem("K", "Test");
+        const audio = new AudioMenuItem("󰕾", "Audio");
 
         power.connect("power-click", _ => {
             this.popover.set_visible(false);
         });
-        const menuItems = [bluetooth, power, something];
+        // don't keep scanning in the background once the menu is closed
+        this.popover?.connect("closed", _ => {
+            bluetooth.stopScan();
+        });
+        // the rename entries of the audio menu need keyboard input
+        this.setKeyboardFocus();
+        const menuItems = [bluetooth, power, audio];
         this.setupMenuItems(menuItems);
     }
 
@@ -202,13 +215,28 @@ class PowerItem extends MenuItem {
 }
 
 
+// a row in one of the bluetooth device lists
+interface DeviceRow {
+    box: Gtk.Box
+    actionButton: Gtk.Button
+    paired: boolean
+}
+
 class BluetoothMenuItem extends MenuItem {
     private bluetoothItems: Gtk.Box
-    private listedItems: Map<string, Gtk.Box> = new Map();
-    private pairedItems: Map<string, AstalBluetooth.Device> | null = null;
+    private listedItems: Map<string, DeviceRow> = new Map();
+    private pairedItems: Map<string, DeviceRow> = new Map();
+    private deviceHandlers: Map<string, Array<number>> = new Map();
+    private pairingTimers: Map<string, Timer> = new Map();
     private pairedBox: Gtk.Box
     private btMenuBox: Gtk.Box
+    private pairingRevealer: Gtk.Revealer
+    private pairingButton: MenuButton
     private pairingRevealed: boolean = false
+
+    private static readonly INACTIVEPAIRINGLABEL = "Scan";
+    private static readonly ACTIVEPAIRINGLABEL = "Stop";
+    private static readonly PAIRINGTIMEOUT = 30_000;
 
     constructor(icon: string, name: string) {
         super(icon, name);
@@ -217,82 +245,143 @@ class BluetoothMenuItem extends MenuItem {
             spacing: 3,
         });
 
-        const INACTIVEPAIRINGLABEL = "Scan";
-        const ACTIVEPAIRINGLABEL = "Stop";
-
-        const pairingRevealer = new Gtk.Revealer();
-        pairingRevealer.set_child(this.bluetoothItems);
+        this.pairingRevealer = new Gtk.Revealer();
+        this.pairingRevealer.set_child(this.bluetoothItems);
         this.pairedBox = new Gtk.Box({
             orientation: Gtk.Orientation.VERTICAL,
+            spacing: 3,
         });
         this.btMenuBox = new Gtk.Box({
             orientation: Gtk.Orientation.VERTICAL
         });
-        const pairingButton = new MenuButton({
-            label: INACTIVEPAIRINGLABEL,
+        this.pairingButton = new MenuButton({
+            label: BluetoothMenuItem.INACTIVEPAIRINGLABEL,
         });
-        this.buttons.addButton(pairingButton);
+        this.buttons.addButton(this.pairingButton);
 
-        pairingButton.connect("clicked", _ => {
+        this.pairingButton.connect("clicked", _ => {
             if (!this.pairingRevealed) {
-                pairingRevealer.set_reveal_child(true);
-                this.pairingRevealed = true;
-                pairingButton.set_label(ACTIVEPAIRINGLABEL);
-                const mainAdapter = bluetoothController.get_adapter();
-                if (mainAdapter === null) {
-                    this.revealer.set_child(new Gtk.Label({ label: "Not Bluetooth Adapter Found" }));
-                    return;
-                }
-                bluetoothController.get_devices();
-                this.populateBluetooth(mainAdapter);
+                this.startScan();
             } else {
-                pairingRevealer.set_reveal_child(false);
-                this.pairingRevealed = false;
-                pairingButton.set_label(INACTIVEPAIRINGLABEL);
+                this.stopScan();
             }
         })
         this.btMenuBox.append(this.pairedBox);
-        this.btMenuBox.append(pairingButton);
-        this.btMenuBox.append(pairingRevealer);
+        this.btMenuBox.append(this.pairingButton);
+        this.btMenuBox.append(this.pairingRevealer);
 
         this.revealer.set_child(this.btMenuBox);
+        this.buildPairedMenu();
     }
 
+    // lists all known devices and keeps the lists in sync with bluez
     private buildPairedMenu() {
-        // Not implemented yet
-        this.pairedBox.append(new Gtk.Label({ label: "TBD" }));
-    }
-
-    // protected revealMenu(): void {
-    //     super.revealMenu();
-    //     const mainAdapter = bluetoothController.get_adapter();
-    //     if (mainAdapter === null) {
-    //         this.revealer.set_child(new Gtk.Label({ label: "Not Bluetooth Adapter Found" }));
-    //         return;
-    //     }
-    //     bluetoothController.get_devices()
-    //     this.populateBluetooth(mainAdapter);
-    // }
-
-    private async populateBluetooth(mainAdapter: AstalBluetooth.Adapter) {
-        mainAdapter.start_discovery();
-        while (this.isRevealed) {
-            const currentScanned: Array<AstalBluetooth.Device> = [];
-            for (const device of bluetoothController.get_devices()) {
-                currentScanned.push(device);
-                if (Array.from(this.listedItems.keys()).indexOf(device.address) === -1) {
-                    const itemBox = this.updateDisocveryItems(device);
-                    this.listedItems.set(device.address, itemBox);
-                }
-            }
-            this.syncDiscoveryItems(currentScanned);
-            await sleep(1000);
+        for (const device of bluetoothController.get_devices()) {
+            this.addDevice(device);
         }
-        print("stopping discovery");
-        mainAdapter.stop_discovery();
+        bluetoothController.connect("device-added", (_, device) => this.addDevice(device));
+        bluetoothController.connect("device-removed", (_, device) => this.removeDevice(device));
     }
 
-    private updateDisocveryItems(device: AstalBluetooth.Device): Gtk.Box {
+    protected hideMenu(): void {
+        super.hideMenu();
+        this.stopScan();
+    }
+
+    public startScan(): void {
+        const mainAdapter = bluetoothController.get_adapter();
+        if (mainAdapter === null) {
+            this.revealer.set_child(new Gtk.Label({ label: "Not Bluetooth Adapter Found" }));
+            return;
+        }
+        if (!mainAdapter.get_powered()) {
+            mainAdapter.set_powered(true);
+        }
+        this.pairingRevealer.set_reveal_child(true);
+        this.pairingRevealed = true;
+        this.pairingButton.set_label(BluetoothMenuItem.ACTIVEPAIRINGLABEL);
+        try {
+            mainAdapter.start_discovery();
+        } catch (err) {
+            print("starting discovery failed:", err);
+        }
+    }
+
+    public stopScan(): void {
+        if (!this.pairingRevealed) {
+            return;
+        }
+        this.pairingRevealer.set_reveal_child(false);
+        this.pairingRevealed = false;
+        this.pairingButton.set_label(BluetoothMenuItem.INACTIVEPAIRINGLABEL);
+        try {
+            bluetoothController.get_adapter()?.stop_discovery();
+        } catch (err) {
+            print("stopping discovery failed:", err);
+        }
+    }
+
+    private addDevice(device: AstalBluetooth.Device) {
+        if (this.deviceHandlers.has(device.address)) {
+            return;
+        }
+        this.deviceHandlers.set(device.address, [
+            device.connect("notify::paired", () => this.onPairedChanged(device)),
+            device.connect("notify::connected", () => this.updateDeviceRow(device)),
+            device.connect("notify::connecting", () => this.updateDeviceRow(device)),
+            device.connect("notify::alias", () => this.placeDevice(device)),
+        ]);
+        this.placeDevice(device);
+    }
+
+    private removeDevice(device: AstalBluetooth.Device) {
+        for (const id of this.deviceHandlers.get(device.address) ?? []) {
+            device.disconnect(id);
+        }
+        this.deviceHandlers.delete(device.address);
+        this.clearPairingTimer(device.address);
+        this.removeRow(device.address);
+    }
+
+    // a freshly paired device gets trusted and connected right away
+    private onPairedChanged(device: AstalBluetooth.Device) {
+        this.clearPairingTimer(device.address);
+        if (device.paired) {
+            device.set_trusted(true);
+            device.connect_device().catch(err => print("connecting", device.alias, "failed:", err));
+        }
+        this.placeDevice(device);
+    }
+
+    // (re)creates the row of the device in the list matching its paired state
+    private placeDevice(device: AstalBluetooth.Device) {
+        this.removeRow(device.address);
+        if (device.paired) {
+            const row = this.createDeviceRow(device, true);
+            this.pairedBox.append(row.box);
+            this.pairedItems.set(device.address, row);
+        } else {
+            const row = this.createDeviceRow(device, false);
+            this.bluetoothItems.append(row.box);
+            this.listedItems.set(device.address, row);
+        }
+        this.updateDeviceRow(device);
+    }
+
+    private removeRow(address: string) {
+        const listed = this.listedItems.get(address);
+        if (listed) {
+            this.bluetoothItems.remove(listed.box);
+            this.listedItems.delete(address);
+        }
+        const paired = this.pairedItems.get(address);
+        if (paired) {
+            this.pairedBox.remove(paired.box);
+            this.pairedItems.delete(address);
+        }
+    }
+
+    private createDeviceRow(device: AstalBluetooth.Device, paired: boolean): DeviceRow {
         const itemBox = new Gtk.Box({
             orientation: Gtk.Orientation.HORIZONTAL,
         });
@@ -305,32 +394,319 @@ class BluetoothMenuItem extends MenuItem {
             marginEnd: 5,
 
         }));
-        const pairButton = new Gtk.Button({
-            label: "󱘖",
-            cssClasses: ["small-button", "small-button-connecting"],
-            halign: Gtk.Align.END,
-        });
-        const deleteButton = new Gtk.Button({
-            label: "",
+        const actionButton = new Gtk.Button({
             cssClasses: ["small-button"],
             halign: Gtk.Align.END,
         });
-        pairButton.connect("clicked", _ => {
-            device.pair();
+        const deleteButton = new Gtk.Button({
+            label: "",
+            cssClasses: ["small-button"],
+            halign: Gtk.Align.END,
         });
 
-        itemBox.append(pairButton);
-        itemBox.append(deleteButton);
-        this.bluetoothItems.append(itemBox);
-        return itemBox
-    }
-    private syncDiscoveryItems(devices: Array<AstalBluetooth.Device>) {
-        for (const [listedDevice, itemBox] of this.listedItems.entries()) {
-            if (devices.find(device => device.address == listedDevice) === undefined) {
-                print("removing", listedDevice, "from", Array.from(this.listedItems.keys()));
-                this.bluetoothItems.remove(itemBox);
-                this.listedItems.delete(listedDevice);
+        actionButton.connect("clicked", _ => {
+            if (paired) {
+                this.toggleConnection(device);
+            } else {
+                this.pairDevice(device);
             }
+        });
+        // removing unpairs a paired device, or drops a discovered one from bluez
+        deleteButton.connect("clicked", _ => {
+            try {
+                bluetoothController.get_adapter()?.remove_device(device);
+            } catch (err) {
+                print("removing", device.alias, "failed:", err);
+            }
+        });
+
+        itemBox.append(actionButton);
+        itemBox.append(deleteButton);
+        return { box: itemBox, actionButton, paired };
+    }
+
+    // syncs the action button with the device state
+    private updateDeviceRow(device: AstalBluetooth.Device) {
+        const row = this.pairedItems.get(device.address) ?? this.listedItems.get(device.address);
+        if (!row) {
+            return;
+        }
+        let busy: boolean;
+        if (row.paired) {
+            row.actionButton.set_label(device.connected ? "󰂲" : "󰂱");
+            busy = device.connecting;
+        } else {
+            row.actionButton.set_label("󱘖");
+            busy = this.pairingTimers.has(device.address);
+        }
+        if (busy) {
+            row.actionButton.add_css_class("small-button-connecting");
+        } else {
+            row.actionButton.remove_css_class("small-button-connecting");
+        }
+    }
+
+    private toggleConnection(device: AstalBluetooth.Device) {
+        if (device.connecting) {
+            return;
+        }
+        const action = device.connected ? device.disconnect_device() : device.connect_device();
+        action.catch(err => print("toggling connection of", device.alias, "failed:", err));
+    }
+
+    private pairDevice(device: AstalBluetooth.Device) {
+        if (this.pairingTimers.has(device.address)) {
+            return;
+        }
+        try {
+            device.pair();
+        } catch (err) {
+            print("pairing", device.alias, "failed:", err);
+            return;
+        }
+        // stop the connecting animation if pairing never completes
+        this.pairingTimers.set(device.address, timeout(BluetoothMenuItem.PAIRINGTIMEOUT, () => {
+            this.pairingTimers.delete(device.address);
+            this.updateDeviceRow(device);
+        }));
+        this.updateDeviceRow(device);
+    }
+
+    private clearPairingTimer(address: string) {
+        this.pairingTimers.get(address)?.cancel();
+        this.pairingTimers.delete(address);
+    }
+}
+
+// a row in one of the audio device lists
+interface AudioRow {
+    box: Gtk.Box
+    nameStack: Gtk.Stack
+    nameLabel: Gtk.Label
+    nameEntry: Gtk.Entry
+    defaultButton: Gtk.Button
+    handlers: Array<number>
+}
+
+// stores custom audio device names, keyed by the stable pipewire node name
+class AudioNameStore {
+    private file: Gio.File = Gio.File.new_for_path(
+        GLib.build_filenamev([GLib.get_user_config_dir(), "ags", "config", "audio-names.json"]));
+    private names: Record<string, string> = {}
+
+    public async read(): Promise<void> {
+        try {
+            const [contents, _] = await this.file.load_contents_async(null);
+            this.names = JSON.parse(new TextDecoder("utf-8").decode(contents));
+        } catch {
+            this.names = {};
+        }
+    }
+
+    public get(key: string): string | undefined {
+        return this.names[key];
+    }
+
+    // an empty name removes the custom name
+    public async set(key: string, name: string): Promise<void> {
+        if (name === "") {
+            delete this.names[key];
+        } else {
+            this.names[key] = name;
+        }
+        await this.file.replace_contents_async(
+            new TextEncoder().encode(JSON.stringify(this.names, null, 2)),
+            null,
+            false,
+            Gio.FileCreateFlags.REPLACE_DESTINATION,
+            null);
+    }
+}
+
+class AudioMenuItem extends MenuItem {
+    private outputBox: Gtk.Box
+    private inputBox: Gtk.Box
+    private rows: Map<number, AudioRow> = new Map();
+    private names: AudioNameStore = new AudioNameStore();
+
+    constructor(icon: string, name: string) {
+        super(icon, name);
+        this.outputBox = new Gtk.Box({ orientation: Gtk.Orientation.VERTICAL, spacing: 3 });
+        this.inputBox = new Gtk.Box({ orientation: Gtk.Orientation.VERTICAL, spacing: 3 });
+
+        const audioMenuBox = new Gtk.Box({
+            orientation: Gtk.Orientation.VERTICAL,
+            spacing: 6,
+        });
+        audioMenuBox.append(this.createHeader("󰓃", "Output"));
+        audioMenuBox.append(this.outputBox);
+        audioMenuBox.append(this.createHeader("", "Input"));
+        audioMenuBox.append(this.inputBox);
+        this.revealer.set_child(audioMenuBox);
+
+        // load custom names before listing devices, so rows start with the right name
+        this.names.read().finally(() => this.buildDeviceLists());
+    }
+
+    protected hideMenu(): void {
+        super.hideMenu();
+        this.cancelRenames();
+    }
+
+    private createHeader(icon: string, name: string): Gtk.Label {
+        return new Gtk.Label({
+            label: `${icon}  ${name}`,
+            halign: Gtk.Align.START,
+            cssClasses: ["audio-header"],
+        });
+    }
+
+    // lists all endpoints and keeps the lists in sync with wireplumber
+    private buildDeviceLists() {
+        for (const speaker of audioController.get_speakers() ?? []) {
+            this.addEndpoint(speaker, this.outputBox);
+        }
+        for (const microphone of audioController.get_microphones() ?? []) {
+            this.addEndpoint(microphone, this.inputBox);
+        }
+        audioController.connect("speaker-added", (_, speaker) => this.addEndpoint(speaker, this.outputBox));
+        audioController.connect("speaker-removed", (_, speaker) => this.removeEndpoint(speaker, this.outputBox));
+        audioController.connect("microphone-added", (_, microphone) => this.addEndpoint(microphone, this.inputBox));
+        audioController.connect("microphone-removed", (_, microphone) => this.removeEndpoint(microphone, this.inputBox));
+    }
+
+    private addEndpoint(endpoint: AstalWp.Endpoint, list: Gtk.Box) {
+        if (this.rows.has(endpoint.id)) {
+            return;
+        }
+        const row = this.createEndpointRow(endpoint);
+        row.handlers = [
+            endpoint.connect("notify::is-default", () => this.updateEndpointRow(endpoint)),
+            endpoint.connect("notify::description", () => this.updateEndpointRow(endpoint)),
+        ];
+        list.append(row.box);
+        this.rows.set(endpoint.id, row);
+        this.updateEndpointRow(endpoint);
+    }
+
+    private removeEndpoint(endpoint: AstalWp.Endpoint, list: Gtk.Box) {
+        const row = this.rows.get(endpoint.id);
+        if (!row) {
+            return;
+        }
+        for (const id of row.handlers) {
+            endpoint.disconnect(id);
+        }
+        list.remove(row.box);
+        this.rows.delete(endpoint.id);
+    }
+
+    private displayName(endpoint: AstalWp.Endpoint): string {
+        return this.names.get(endpoint.name ?? "") ?? endpoint.description ?? endpoint.name ?? "Unknown";
+    }
+
+    private createEndpointRow(endpoint: AstalWp.Endpoint): AudioRow {
+        const itemBox = new Gtk.Box({
+            orientation: Gtk.Orientation.HORIZONTAL,
+        });
+        const defaultButton = new Gtk.Button({
+            cssClasses: ["small-button"],
+            halign: Gtk.Align.START,
+        });
+        const nameLabel = new Gtk.Label({
+            ellipsize: Pango.EllipsizeMode.END,
+            maxWidthChars: 15,
+            hexpand: true,
+            halign: Gtk.Align.START,
+            marginStart: 5,
+            marginEnd: 5,
+        });
+        const nameEntry = new Gtk.Entry({
+            hexpand: true,
+            widthChars: 15,
+            placeholderText: endpoint.description ?? "",
+            cssClasses: ["audio-rename-entry"],
+        });
+        const nameStack = new Gtk.Stack({ hexpand: true });
+        nameStack.add_named(nameLabel, "label");
+        nameStack.add_named(nameEntry, "entry");
+
+        const renameButton = new Gtk.Button({
+            label: "󰏫",
+            cssClasses: ["small-button"],
+            halign: Gtk.Align.END,
+        });
+
+        defaultButton.connect("clicked", _ => endpoint.set_is_default(true));
+        renameButton.connect("clicked", _ => {
+            if (nameStack.get_visible_child_name() === "entry") {
+                this.saveRename(endpoint, nameEntry.get_text());
+            } else {
+                this.startRename(endpoint);
+            }
+        });
+        // enter saves the new name, an empty name restores the device name
+        nameEntry.connect("activate", _ => this.saveRename(endpoint, nameEntry.get_text()));
+        const keyController = new Gtk.EventControllerKey();
+        keyController.connect("key-pressed", (_controller, keyval) => {
+            if (keyval === Gdk.KEY_Escape) {
+                this.stopRename(endpoint);
+                return true;
+            }
+            return false;
+        });
+        nameEntry.add_controller(keyController);
+
+        itemBox.append(defaultButton);
+        itemBox.append(nameStack);
+        itemBox.append(renameButton);
+        return { box: itemBox, nameStack, nameLabel, nameEntry, defaultButton, handlers: [] };
+    }
+
+    // syncs name and default marker with the endpoint state
+    private updateEndpointRow(endpoint: AstalWp.Endpoint) {
+        const row = this.rows.get(endpoint.id);
+        if (!row) {
+            return;
+        }
+        const name = this.displayName(endpoint);
+        row.nameLabel.set_label(name);
+        row.nameLabel.set_tooltip_text(endpoint.description);
+        row.defaultButton.set_label(endpoint.is_default ? "󰄴" : "󰄰");
+        if (endpoint.is_default) {
+            row.box.add_css_class("audio-default");
+        } else {
+            row.box.remove_css_class("audio-default");
+        }
+    }
+
+    private startRename(endpoint: AstalWp.Endpoint) {
+        const row = this.rows.get(endpoint.id);
+        if (!row) {
+            return;
+        }
+        row.nameEntry.set_text(this.names.get(endpoint.name ?? "") ?? "");
+        row.nameStack.set_visible_child_name("entry");
+        row.nameEntry.grab_focus();
+    }
+
+    private saveRename(endpoint: AstalWp.Endpoint, name: string) {
+        if (endpoint.name) {
+            this.names.set(endpoint.name, name.trim())
+                .catch(err => print("saving audio name failed:", err))
+                .finally(() => this.updateEndpointRow(endpoint));
+        }
+        this.stopRename(endpoint);
+    }
+
+    private stopRename(endpoint: AstalWp.Endpoint) {
+        this.rows.get(endpoint.id)?.nameStack.set_visible_child_name("label");
+        this.updateEndpointRow(endpoint);
+    }
+
+    private cancelRenames() {
+        for (const row of this.rows.values()) {
+            row.nameStack.set_visible_child_name("label");
         }
     }
 }
@@ -345,3 +721,4 @@ GObject.registerClass({
     }
 }, PowerItem);
 GObject.registerClass({ GTypeName: "BluetoothMenuItem" }, BluetoothMenuItem);
+GObject.registerClass({ GTypeName: "AudioMenuItem" }, AudioMenuItem);

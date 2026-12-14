@@ -1,0 +1,133 @@
+@use "../../variables";
+
+$field-bg: rgb(58, 58, 72);
+$muted-fg: rgb(196, 202, 214);
+
+// text fields: like the password prompt, they glow while focused
+.dl-entry {
+  min-height: 0;
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: none;
+  outline: none;
+  background-color: $field-bg;
+  color: variables.$fg-color;
+  box-shadow: none;
+  transition: box-shadow variables.$animation-speed;
+}
+
+.dl-entry:focus-within {
+  box-shadow: 0 0 0 1px variables.$highlight-color, 0 0 6px variables.$highlight-color;
+}
+
+.dl-entry image {
+  color: $muted-fg;
+}
+
+.dl-entry image:hover {
+  color: variables.$highlight-color;
+}
+
+// the name field and its ".mp3" suffix share one field
+.dl-name-row {
+  padding: 0 12px 0 0;
+}
+
+.dl-inner-entry {
+  min-height: 0;
+  padding: 8px 12px;
+  border: none;
+  outline: none;
+  box-shadow: none;
+  background: none;
+  color: variables.$fg-color;
+}
+
+.dl-suffix {
+  color: $muted-fg;
+}
+
+.dl-button {
+  all: unset;
+  padding: 9px 16px;
+  border-radius: 999px;
+  background-color: $field-bg;
+  font-weight: bold;
+}
+
+.dl-button label {
+  min-width: 0;
+}
+
+.dl-button:hover {
+  background-color: variables.$bg-hover-color;
+}
+
+.dl-primary {
+  background-color: variables.$highlight-color;
+  color: rgb(15, 26, 32);
+}
+
+.dl-primary:hover {
+  background-color: rgb(212, 248, 255);
+}
+
+.dl-button:disabled {
+  opacity: 0.45;
+}
+
+// progress card
+.dl-card {
+  padding: 12px;
+  border-radius: 12px;
+  background-color: $field-bg;
+}
+
+.dl-track {
+  font-weight: bold;
+}
+
+.dl-stage {
+  font-size: 12px;
+  color: $muted-fg;
+}
+
+progressbar.dl-progress trough {
+  min-height: 6px;
+  border-radius: 999px;
+  background-color: rgb(45, 45, 55);
+}
+
+progressbar.dl-progress progress {
+  min-height: 6px;
+  border-radius: 999px;
+  background-color: variables.$highlight-color;
+  box-shadow: 0 0 6px variables.$highlight-color;
+}
+
+.dl-status {
+  font-size: 13px;
+}
+
+.dl-status-ok {
+  color: variables.$highlight-color;
+}
+
+.dl-status-error {
+  color: rgb(255, 180, 170);
+}
+
+// recent downloads
+.dl-recent {
+  all: unset;
+  padding: 6px 10px;
+  border-radius: 10px;
+}
+
+.dl-recent:hover {
+  background-color: $field-bg;
+}
+
+.dl-recent-icon {
+  color: variables.$highlight-color;
+}
