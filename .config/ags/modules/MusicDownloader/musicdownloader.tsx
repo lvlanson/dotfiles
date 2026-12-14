@@ -3,6 +3,7 @@
 // a download runs, the panel lists the latest downloads.
 import GObject from "gnim/gobject";
 import Island from "../island";
+import { iconButton } from "../iconLabel";
 import { Gtk } from "ags/gtk4";
 import Gio from "gi://Gio?version=2.0";
 import GLib from "gi://GLib?version=2.0";
@@ -52,7 +53,7 @@ export default class MusicDownloader extends Island {
         // header: title and a button that opens the music folder
         const header = new Gtk.Box({ spacing: 8 });
         header.append(new Gtk.Label({ label: "Music download", cssClasses: ["qs-title"], hexpand: true, xalign: 0 }));
-        const folderButton = new Gtk.Button({ label: "󰉋", tooltipText: "Open ~/Music", cssClasses: ["qs-power"] });
+        const folderButton = iconButton("󰉋", { tooltipText: "Open ~/Music", cssClasses: ["qs-power"] });
         folderButton.connect("clicked", () => this.open(MUSIC_DIR));
         header.append(folderButton);
         this.popoverBox!.append(header);

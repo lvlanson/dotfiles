@@ -255,3 +255,8 @@ switch.qs-switch slider {
 switch.qs-switch:checked slider {
   background-color: rgb(15, 26, 32);
 }
+
+// the island in the bar: wifi, bluetooth, volume icon and level, see syncIsland()
+.qs-island {
+  border-spacing: variables.bar(8px);
+}

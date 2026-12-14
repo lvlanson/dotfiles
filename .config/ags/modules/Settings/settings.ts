@@ -10,6 +10,7 @@ import AstalHyprland from "gi://AstalHyprland";
 import AstalPowerProfiles from "gi://AstalPowerProfiles";
 import GLib from "gi://GLib?version=2.0";
 import { mainMonitorName, setMainMonitor } from "../mainMonitor";
+import { iconButton } from "../iconLabel";
 import { BAR_SCALE_MAX, BAR_SCALE_MIN, clampBarScale, getSettings, SCREEN_OFF_WITH_LOCK, Settings, updateSettings } from "./store";
 
 type Choice<T> = { label: string, value: T };
@@ -125,7 +126,7 @@ function barScaleRow(): Gtk.Box {
         updateSettings({ barScale: clampBarScale(scale.get_value()) });
         show();
     });
-    const reset = new Gtk.Button({ label: "\u{F0450}", cssClasses: ["qs-power"], tooltipText: "Original size" });
+    const reset = iconButton("\u{F0450}", { cssClasses: ["qs-power"], tooltipText: "Original size" });
     reset.connect("clicked", () => scale.set_value(1));
     row.append(scale);
     row.append(value);
@@ -224,7 +225,7 @@ export function toggleSettings() {
     const header = new Gtk.Box({ spacing: 10 });
     header.append(new Gtk.Label({ label: "\u{F0493}", cssClasses: ["auth-icon"] }));
     header.append(new Gtk.Label({ label: "Settings", cssClasses: ["auth-title"], xalign: 0, hexpand: true }));
-    const closeButton = new Gtk.Button({ label: "\u{F0156}", cssClasses: ["qs-power"], tooltipText: "Close (Escape)" });
+    const closeButton = iconButton("\u{F0156}", { cssClasses: ["qs-power"], tooltipText: "Close (Escape)" });
     header.append(closeButton);
     card.append(header);
 
