@@ -16,9 +16,11 @@
 @use "variables";
 
 
-* {
+// set on the windows and inherited, so the bar can scale it (modules/barScale.ts);
+// popovers of the bar keep the normal size
+window,
+.centerbox popover {
   font-size: 15px;
-  //font-family: $font-family;
 }
 
 window {
