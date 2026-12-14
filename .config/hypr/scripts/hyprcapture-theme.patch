@@ -1,0 +1,113 @@
+diff --git a/src/ui/annotation_editor.cpp b/src/ui/annotation_editor.cpp
+index da253ae..2a8fb6c 100644
+--- a/src/ui/annotation_editor.cpp
++++ b/src/ui/annotation_editor.cpp
+@@ -72,7 +72,7 @@ ThemeColors themeColors(bool dark) {
+     const QColor accent = palette.color(QPalette::Highlight);
+     if ((window.lightness() < 128) == dark) {
+         const QColor text = palette.color(QPalette::WindowText);
+-        return {window, mixedColor(text, window, 0.55), text, mixedColor(window, accent, 0.32), mixedColor(window, accent, 0.16), accent, accent};
++        return {window, accent, text, mixedColor(window, accent, 0.32), mixedColor(window, accent, 0.16), accent, accent};
+     }
+     if (dark)
+         return {QColor("#222b36"), QColor("#526171"), QColor("#e9f0f6"), QColor("#315577"), QColor("#354352"), QColor("#91b8db"), accent};
+diff --git a/src/ui/capture_overlay.cpp b/src/ui/capture_overlay.cpp
+index a830320..38faf8d 100644
+--- a/src/ui/capture_overlay.cpp
++++ b/src/ui/capture_overlay.cpp
+@@ -729,7 +729,7 @@ QString toolbarStyleSheet(const QPalette& palette) {
+     const QColor text = palette.color(QPalette::WindowText);
+     const QColor highlight = palette.color(QPalette::Highlight);
+     const QColor highlightedText = palette.color(QPalette::HighlightedText);
+-    const QColor border = mixedColor(text, window, 0.55);
++    const QColor border = highlight;
+     const QColor hover = mixedColor(window, highlight, 0.16);
+     const QColor checked = mixedColor(window, highlight, 0.32);
+     const QColor modeChecked = mixedColor(text, window, 0.72);
+@@ -738,7 +738,7 @@ QString toolbarStyleSheet(const QPalette& palette) {
+     const QColor recordPressed(176, 35, 48);
+ 
+     return QStringLiteral(
+-               "#toolbar { background: %1; border: 1px solid %2; border-radius: 8px; }"
++               "#toolbar { background: %1; border: 1px solid %2; border-radius: 12px; }"
+                "QPushButton { color: %3; background: transparent; padding: 6px 10px; border: none; border-radius: 5px; outline: none; }"
+                "QPushButton:hover { background: %4; }"
+                "QPushButton:checked { color: %3; background: %5; }"
+@@ -761,7 +761,7 @@ QString toolbarStyleSheet(const QPalette& palette) {
+                "QPushButton#recordActiveButton:pressed { background: %11; border-radius: 7px; }"
+                "QLabel { color: %3; }")
+         .arg(cssRgba(window, 238),
+-             cssRgba(border, 150),
++             cssRgba(border, 230),
+              cssRgba(text),
+              cssRgba(hover, 180),
+              cssRgba(checked, 220),
+@@ -779,15 +779,15 @@ QString popupStyleSheet(const QPalette& palette) {
+     const QColor text = palette.color(QPalette::WindowText);
+     const QColor highlight = palette.color(QPalette::Highlight);
+     const QColor highlightedText = palette.color(QPalette::HighlightedText);
+-    const QColor border = mixedColor(text, window, 0.55);
++    const QColor border = highlight;
+     const QColor hover = mixedColor(window, highlight, 0.16);
+ 
+     return QStringLiteral(
+-               "#inlineSelectPopup { background: %1; border: 1px solid %2; border-radius: 7px; }"
++               "#inlineSelectPopup { background: %1; border: 1px solid %2; border-radius: 10px; }"
+                "#inlineSelectPopup QPushButton { color: %3; background: transparent; padding: 7px 12px; border: none; border-radius: 5px; text-align: left; }"
+                "#inlineSelectPopup QPushButton:hover { background: %4; }"
+                "#inlineSelectPopup QPushButton:checked { color: %5; background: %6; }")
+-        .arg(cssRgba(window, 246), cssRgba(border, 150), cssRgba(text), cssRgba(hover, 210), cssRgba(highlightedText), cssRgba(highlight));
++        .arg(cssRgba(window, 246), cssRgba(border, 230), cssRgba(text), cssRgba(hover, 210), cssRgba(highlightedText), cssRgba(highlight));
+ }
+ 
+ bool imageSizeWithinBounds(const QSize& size) {
+diff --git a/src/ui/main.cpp b/src/ui/main.cpp
+index 6dcf917..a4eb78a 100644
+--- a/src/ui/main.cpp
++++ b/src/ui/main.cpp
+@@ -42,6 +42,8 @@
+ #include <QPaintEvent>
+ #include <QPainter>
+ #include <QPixmap>
++#include <QSettings>
++#include <QStandardPaths>
+ #include <QProcess>
+ #include <QScreen>
+ #include <QTimer>
+@@ -892,6 +894,36 @@ int main(int argc, char** argv) {
+     hyprcapture::ui::traceTiming(QStringLiteral("ui.entry"));
+     hyprcapture::ui::SessionLockApplication app(argc, argv);
+     QApplication::setApplicationName("hyprcapture-ui");
++    // local patch: colours and font from ~/.config/hyprcapture/palette.ini, so the
++    // toolbars, popups and editor (which all derive from the Qt palette) match the desktop
++    {
++        const QString path = QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + "/hyprcapture/palette.ini";
++        if (QFileInfo::exists(path)) {
++            QSettings ini(path, QSettings::IniFormat);
++            QPalette palette = QApplication::palette();
++            const auto set = [&](const char* key, std::initializer_list<QPalette::ColorRole> roles) {
++                const QColor color(ini.value(key).toString());
++                if (!color.isValid())
++                    return;
++                for (const auto role : roles)
++                    palette.setColor(role, color);
++            };
++            set("window", {QPalette::Window, QPalette::Base, QPalette::Button, QPalette::AlternateBase, QPalette::ToolTipBase});
++            set("text", {QPalette::WindowText, QPalette::Text, QPalette::ButtonText, QPalette::ToolTipText, QPalette::BrightText});
++            set("highlight", {QPalette::Highlight, QPalette::Link});
++            set("highlighted_text", {QPalette::HighlightedText});
++            set("placeholder", {QPalette::PlaceholderText});
++            QApplication::setPalette(palette);
++            const QString font = ini.value("font").toString();
++            if (!font.isEmpty()) {
++                QFont appFont = QApplication::font();
++                appFont.setFamily(font);
++                if (const int size = ini.value("font_size", 0).toInt(); size > 0)
++                    appFont.setPointSize(size);
++                QApplication::setFont(appFont);
++            }
++        }
++    }
+     hyprcapture::ui::traceTiming(QStringLiteral("ui.app_ready"));
+ 
+     QCommandLineParser parser;
