@@ -1,9 +1,18 @@
 @use "../../variables";
 
+// spacing of the boxes in CSS (not in workspaces.ts) so it scales with the bar
+.workspaces {
+  border-spacing: variables.bar(4px);
+}
+
+.workspace-group {
+  border-spacing: variables.bar(2px);
+}
+
 .workspace-button {
   all: unset;
-  min-width: 22px;
-  padding: 1px 4px;
+  min-width: variables.bar(22px);
+  padding: variables.bar(1px) variables.bar(4px);
   border-radius: 999px;
   font-weight: bold;
   color: rgba(255, 255, 255, 0.55);
@@ -13,7 +22,7 @@
 }
 
 .workspace-button label {
-  min-width: 14px;
+  min-width: variables.bar(14px);
 }
 
 .workspace-button:hover {
@@ -29,7 +38,7 @@
 // the workspace with the keyboard focus
 .workspace-focused {
   color: variables.$fg-color;
-  box-shadow: 0 0 4px 1px variables.$highlight-color;
+  box-shadow: 0 0 variables.bar(4px) variables.bar(1px) variables.$highlight-color;
 }
 
 // visible but without windows
@@ -39,5 +48,5 @@
 
 .workspace-separator {
   color: rgba(255, 255, 255, 0.3);
-  margin: 0 4px;
+  margin: 0 variables.bar(4px);
 }

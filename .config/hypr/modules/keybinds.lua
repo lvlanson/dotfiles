@@ -19,7 +19,7 @@ hl.bind(mainMod .. " + B", hl.dsp.exec_cmd(browser), desc("Apps: Browser"))
 hl.bind(mainMod .. " + D", hl.dsp.exec_cmd("discord"), desc("Apps: Discord"))
 hl.bind(mainMod .. " + O", hl.dsp.exec_cmd("flatpak run md.obsidian.Obsidian"), desc("Apps: Obsidian"))
 hl.bind(mainMod .. " + A", hl.dsp.exec_cmd("~/.local/bin/omatunes"), desc("Apps: Music player"))
-hl.bind("CTRL + ALT + Delete", hl.dsp.exec_cmd("wezterm start $HOME/.cargo/bin/ytop"), desc("Apps: System monitor"))
+hl.bind("CTRL + ALT + Delete", hl.dsp.exec_cmd("wezterm start btm"), desc("Apps: System monitor"))
 -- screenshots: HyprCapture binds in plugins.lua
 hl.bind(mainMod .. " + W", hl.dsp.exec_cmd("waypaper --random > /dev/null 2>&1"), desc("Apps: Random wallpaper"))
 hl.bind(mainMod .. " + F1", hl.dsp.exec_cmd("ags request keybinds"), desc("Apps: Show this keybind overview"))

@@ -14,8 +14,7 @@ export default class Workspaces extends Gtk.Box {
 
     constructor() {
         super({
-            cssClasses: ["workspaces"],
-            spacing: 4,
+            cssClasses: ["workspaces"], // spacing: workspaces.scss
         });
 
         const signals = [
@@ -87,8 +86,7 @@ export default class Workspaces extends Gtk.Box {
         monitors.forEach((monitor, index) => {
             const visibleId = monitor.get_active_workspace()?.get_id();
             const group = new Gtk.Box({
-                cssClasses: ["workspace-group"],
-                spacing: 2,
+                cssClasses: ["workspace-group"], // spacing: workspaces.scss
                 tooltipText: monitor.get_name(),
             });
 

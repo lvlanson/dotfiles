@@ -5,6 +5,12 @@
 #
 #   ./setup_hyprland.sh            run every step
 #   ./setup_hyprland.sh plugins    run only the given steps (names: see STEPS below)
+#   ./setup_hyprland.sh -v ...     show the full output instead of a status line
+#
+# Asks for the sudo password once and keeps it alive until the script ends.
+# Each step's output goes to ~/.cache/dotfiles-setup/<date>/<step>.log; the
+# terminal shows one status line per step, the end of the log of a failed step,
+# and at the end every warning and failed step.
 #
 # Every step can be run again: installed packages are skipped, existing
 # configs are moved to ~/.cache/dotfiles-backup-<date> before stowing.
@@ -13,8 +19,21 @@ set -euo pipefail
 SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 DOTFILES=$(cd "$SCRIPT_DIR/.." && pwd)
 BACKUP_DIR="$HOME/.cache/dotfiles-backup-$(date +%Y%m%d-%H%M%S)"
+LOG_DIR="$HOME/.cache/dotfiles-setup/$(date +%Y%m%d-%H%M%S)"
+VERBOSE=0
+
+# makepkg.conf leaves MAKEFLAGS commented out, so AUR builds would use one core
+export MAKEFLAGS="-j$(nproc)"
+# a git clone that wants a password fails instead of waiting for input nobody sees
+export GIT_TERMINAL_PROMPT=0
 
 source "$SCRIPT_DIR/helper.sh"
+
+# prints a warning into the step's log and keeps it for the summary at the end
+warn() {
+    echo "   WARNING: $*" >&2
+    echo "[$CURRENT_STEP] $*" >>"$LOG_DIR/warnings"
+}
 
 ##################
 #### PACKAGES ####
@@ -43,6 +62,9 @@ ags=(gtk4-layer-shell polkit libsoup3 vte4 dart-sass typescript npm
 plugin_build=(cmake meson cpio pkgconf nlohmann-json openssl icu lua glib2
     qt6-base qt6-svg qt6-wayland layer-shell-qt libpulse fftw)
 
+# command line tools (aliased in .zshrc), prebuilt instead of built with cargo
+cli_tools=(eza bat dust procs tealdeer skim ouch)
+
 packages=(nautilus thunar loupe showtime adw-gtk-theme bluetui sddm
     gradia termscp qt6-declarative
     gstreamer gst-plugins-base gst-plugins-good gst-plugin-gtk4 gst-plugins-bad-libs
@@ -70,7 +92,7 @@ flatpak=(com.discordapp.Discord
     com.valvesoftware.Steam
     com.rtosta.zapzap)
 
-cargopkg=(exa bat du-dust procs tealdeer skim ouch ytop rust_tree)
+cargopkg=(rust_tree) # not in the repos
 
 ###############
 #### STEPS ####
@@ -81,7 +103,8 @@ step_system() {
     sudo sed -i 's/^#Color/Color/' /etc/pacman.conf # colors in pacman
     sudo pacman -Syu --noconfirm
     sudo pacman -S --needed --noconfirm "${base[@]}" "${fonts[@]}" "${hyprland[@]}" \
-        "${ags[@]}" "${plugin_build[@]}" "${packages[@]}" "${nvim_packages[@]}"
+        "${ags[@]}" "${plugin_build[@]}" "${packages[@]}" "${nvim_packages[@]}" \
+        "${cli_tools[@]}"
     sudo timedatectl set-timezone Europe/Berlin
 }
 
@@ -90,7 +113,8 @@ step_aur() {
         echo "== installing paru"
         local tmp
         tmp=$(mktemp -d)
-        git clone https://aur.archlinux.org/paru.git "$tmp/paru"
+        # the prebuilt paru-bin, compiling paru takes minutes
+        git clone https://aur.archlinux.org/paru-bin.git "$tmp/paru"
         (cd "$tmp/paru" && makepkg -si --noconfirm)
         rm -rf "$tmp"
     fi
@@ -98,11 +122,11 @@ step_aur() {
     # one at a time, so a package that fails to build doesn't take the others with it
     local pkg failed=()
     for pkg in "${ags_aur[@]}" "${aur_packages[@]}"; do
-        paru -S --needed --noconfirm "$pkg" || failed+=("$pkg")
+        echo "== $pkg"
+        paru -S --needed --noconfirm --skipreview "$pkg" || failed+=("$pkg")
     done
     if [ ${#failed[@]} -gt 0 ]; then
-        echo "   WARNING: these AUR packages failed: ${failed[*]}" >&2
-        echo "   retry one with: paru -S ${failed[0]}" >&2
+        warn "AUR packages failed: ${failed[*]} (search the log for '== <name>', retry with: paru -S <name>)"
         return 1
     fi
 }
@@ -115,7 +139,6 @@ step_flatpak() {
 step_cargo() {
     echo "== installing cargo packages"
     cargo install "${cargopkg[@]}"
-    "$HOME/.cargo/bin/tldr" --update || true
 }
 
 # links the dotfiles into ~ (hypr, ags, hyprcapture, nvim, walker, .zshrc, .wezterm.lua, ...)
@@ -169,10 +192,10 @@ step_services() {
     # elephant and mullvad come from the AUR: if their build failed, warn and go on
     elephant service enable || true
     systemctl --user enable --now elephant.service ||
-        echo "   WARNING: elephant.service not enabled (is elephant installed?)" >&2
+        warn "elephant.service not enabled (is elephant installed?)"
     sudo systemctl enable bluetooth.service
     sudo systemctl enable mullvad-daemon.service ||
-        echo "   WARNING: mullvad-daemon.service not enabled (is mullvad-vpn-bin installed?)" >&2
+        warn "mullvad-daemon.service not enabled (is mullvad-vpn-bin installed?)"
     sudo systemctl enable --now power-profiles-daemon.service
 }
 
@@ -187,14 +210,15 @@ step_laptop() {
     echo "== laptop: NetworkManager for Wi-Fi"
     sudo pacman -S --needed --noconfirm networkmanager
     if systemctl is-enabled --quiet systemd-networkd.service 2>/dev/null; then
-        echo "   systemd-networkd is enabled too, disable it (or NetworkManager) so they don't fight over the interfaces"
+        warn "systemd-networkd is enabled too, disable it (or NetworkManager) so they don't fight over the interfaces"
     fi
     sudo systemctl enable --now NetworkManager.service
 }
 
 step_zsh() {
     echo "== zsh"
-    [ "$(getent passwd "$USER" | cut -d: -f7)" = "$(command -v zsh)" ] || chsh -s "$(command -v zsh)"
+    [ "$(getent passwd "$USER" | cut -d: -f7)" = "$(command -v zsh)" ] ||
+        sudo chsh -s "$(command -v zsh)" "$USER" # sudo: no second password prompt
     # oh my zsh, without replacing the stowed .zshrc
     [ -d "$HOME/.oh-my-zsh" ] ||
         RUNZSH=no CHSH=no KEEP_ZSHRC=yes sh -c "$(curl -fsSL https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master/tools/install.sh)"
@@ -220,6 +244,8 @@ step_apps() {
         "$HOME/.local/share/fonts/steelfish.outline-regular.otf"
     fc-cache -f >/dev/null
 
+    tldr --update || true
+
     # dark gtk apps
     gsettings set org.gnome.desktop.interface gtk-theme 'adw-gtk3-dark'
     gsettings set org.gnome.desktop.interface color-scheme 'prefer-dark'
@@ -236,8 +262,8 @@ step_apps() {
     local obs_pth=~/Documents/HSMW/Obsidian/Personal
     if [ ! -d "$obs_pth/.git" ]; then
         mkdir -p "$(dirname "$obs_pth")"
-        git clone git@github.com:lvlanson/phd_notes.git "$obs_pth" ||
-            echo "   WARNING: cloning the obsidian vault failed (ssh key set up?)" >&2
+        GIT_SSH_COMMAND="ssh -o BatchMode=yes" git clone git@github.com:lvlanson/phd_notes.git "$obs_pth" ||
+            warn "cloning the obsidian vault failed (ssh key set up?)"
     fi
 }
 
@@ -266,6 +292,10 @@ step_sddm() {
 # order matters: dotfiles before plugins (update-plugins.sh and the theme patch live in the dotfiles)
 STEPS=(system aur flatpak cargo dotfiles plugins services laptop zsh apps sddm)
 
+if [ "${1:-}" = "-v" ] || [ "${1:-}" = "--verbose" ]; then
+    VERBOSE=1
+    shift
+fi
 if [ $# -eq 0 ]; then
     set -- "${STEPS[@]}"
 fi
@@ -275,25 +305,86 @@ for step in "$@"; do
         exit 1
     fi
 done
-# a failed step is reported and the next one still runs. Each step runs in a
-# subshell outside any `if`, so `set -e` still stops a step at its first error.
+
+mkdir -p "$LOG_DIR"
+touch "$LOG_DIR/warnings"
+
+# the password once, then refresh the sudo timestamp until the script exits
+sudo -v || exit 1
+(while kill -0 "$$" 2>/dev/null; do
+    sudo -n true
+    sleep 50
+done) 2>/dev/null &
+SUDO_KEEPALIVE=$!
+trap 'kill "$SUDO_KEEPALIVE" 2>/dev/null' EXIT
+
+fmt_time() { printf '%dm%02ds' $(($1 / 60)) $(($1 % 60)); }
+
+# one line that shows the step's elapsed time and the last line of its log
+show_progress() {
+    local pid=$1 log=$2 start=$SECONDS line width
+    while kill -0 "$pid" 2>/dev/null; do
+        if [ -t 1 ]; then
+            line=$(tail -n1 "$log" 2>/dev/null)
+            line=${line##*$'\r'} # progress bars redraw with \r: keep the last frame
+            line=$(sed 's/\x1b\[[0-9;?]*[a-zA-Z]//g' <<<"$line")
+            width=$(($(tput cols) - 28))
+            [ $width -gt 10 ] || width=10
+            printf '\r\033[K==> %-9s %7s  %s' "$CURRENT_STEP" "$(fmt_time $((SECONDS - start)))" "${line:0:width}"
+        fi
+        sleep 1
+    done
+    [ -t 1 ] && printf '\r\033[K'
+}
+
+# runs a step with its output in its log and sets STEP_FAILED. It is never
+# called inside an `if` or `||` (bash turns off `set -e` there, even in a
+# subshell), so `set -e` stops a step at its first error.
+run_step() {
+    local log="$LOG_DIR/$1.log" start=$SECONDS rc pid
+    export CURRENT_STEP=$1
+    set +e
+    if [ "$VERBOSE" = 1 ]; then
+        echo "==> $1"
+        (set -e; "step_$1") </dev/null 2>&1 | tee "$log"
+        rc=${PIPESTATUS[0]}
+    else
+        (set -e; "step_$1") </dev/null >"$log" 2>&1 &
+        pid=$!
+        show_progress "$pid" "$log"
+        wait "$pid"
+        rc=$?
+    fi
+    set -e
+    if [ $rc -eq 0 ]; then
+        printf '==> %-9s ok      %s\n' "$1" "$(fmt_time $((SECONDS - start)))"
+        STEP_FAILED=0
+        return
+    fi
+    STEP_FAILED=1
+    printf '==> %-9s FAILED  %s (exit %d), last lines of %s:\n' "$1" "$(fmt_time $((SECONDS - start)))" "$rc" "$log" >&2
+    [ "$VERBOSE" = 1 ] || tail -n 25 "$log" | sed 's/^/      | /' >&2
+}
+
+echo "logs: $LOG_DIR"
 failed_steps=()
 for step in "$@"; do
-    set +e
-    (set -e; "step_$step")
-    rc=$?
-    set -e
-    if [ $rc -ne 0 ]; then
-        echo "!! step '$step' failed (exit $rc), continuing with the next step" >&2
-        failed_steps+=("$step")
-    fi
+    run_step "$step"
+    [ "$STEP_FAILED" = 0 ] || failed_steps+=("$step")
 done
 
+if [ -s "$LOG_DIR/warnings" ]; then
+    echo
+    echo "== warnings:"
+    sed 's/^/   /' "$LOG_DIR/warnings"
+fi
 if [ ${#failed_steps[@]} -gt 0 ]; then
-    echo "== finished with errors in: ${failed_steps[*]}" >&2
-    echo "   fix the error above, then run only those again: $0 ${failed_steps[*]}" >&2
+    echo
+    echo "== failed: ${failed_steps[*]}" >&2
+    echo "   logs in $LOG_DIR; after fixing, run only those: $0 ${failed_steps[*]}" >&2
     exit 1
 fi
 
+echo
 echo "== done. Log in to Hyprland from sddm; after a Hyprland update run"
 echo "   bash ~/.config/hypr/scripts/update-plugins.sh"
