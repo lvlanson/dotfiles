@@ -3,7 +3,7 @@
 # ^README.* any README file
 
 # Install Script
-\backup_script
+^/backup_script
 
 # git
 \.git
@@ -14,3 +14,6 @@
 ^/README.*
 
 \.config/vivaldi
+
+# old config archive
+\.config/hypr\.zip
