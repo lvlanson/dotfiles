@@ -7,7 +7,7 @@ config.color_scheme = "neobones_dark"
 config.enable_tab_bar = false
 
 -- Font
-config.font = wezterm.font_with_fallback({ "GeistMono Nerd Font Mono", "Symbols Nerd Font" })
+config.font = wezterm.font_with_fallback({ "GeistMono Nerd Font Mono", "Symbols Nerd Font Mono" })
 -- config.font = wezterm.font("GohuFont 14 Nerd Font Mono")
 -- config.font = wezterm.font("Inconsolata Nerd Font Mono")
 -- config.font = wezterm.font("Lekton Nerd Font Mono")

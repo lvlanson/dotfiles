@@ -403,7 +403,15 @@ local function start_drag(mode)
 	if not pos then
 		return
 	end
-	-- pcall: the message is rejected when the focused workspace has no lua layout
+	-- only the lua layouts understand grab / drag, any other layout (e.g. dwindle
+	-- on a workspace without a rule) would raise an error on every click
+	local monitor = hl.get_monitor_at_cursor()
+	local workspace = monitor and monitor.active_workspace
+	local layout = workspace and workspace.tiled_layout or ""
+	if layout:sub(1, 4) ~= "lua:" then
+		return
+	end
+	-- pcall: the message can still be rejected, e.g. while the workspace changes
 	pcall(hl.dispatch, hl.dsp.layout(string.format("grab %s %.1f %.1f", mode, pos.x, pos.y)))
 	if not drag then
 		return

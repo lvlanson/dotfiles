@@ -3,11 +3,6 @@ hl.window_rule({
 	opacity = "1.0 override 1.0 override 1.0 override",
 })
 hl.window_rule({
-	match = { title = "Gradia" },
-	center = true,
-	float = true,
-})
-hl.window_rule({
 	match = { class = "^vivaldi*" },
 	suppress_event = "maximize",
 })
