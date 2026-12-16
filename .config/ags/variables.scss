@@ -5,10 +5,12 @@ $highlight-color: #{rgba(183, 243, 255, 1)};
 $item-color: #{rgb(0, 60, 80, )};
 $item-hover: #{rgb(0, 80, 100)};
 $higlight-size: 3px;
-// blur of the islands' glow; the glow reaches $glow-space past an island, so
-// that much room is kept between the islands and the edges of the bar window
+// blur of the islands' glow. The blur fades out over its whole radius, but its
+// outer half is nearly transparent: keeping only spread + half the blur between
+// the islands and the edges of the bar window lets the visible glow just touch
+// the screen border and the windows below (the faint tail is clipped)
 $glow-blur: 4px;
-$glow-space: $higlight-size + $glow-blur;
+$glow-space: $higlight-size + $glow-blur * 0.5;
 $higlight-size-small: #{0.5px};
 $font-family: #{"Geist"};
 $border-radius-small: #{15px};
