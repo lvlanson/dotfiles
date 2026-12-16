@@ -219,7 +219,10 @@ export default class QuickSettings extends Island {
         this.stack.set_visible_child_name("main");
 
         // tiles: the bluetooth tile opens its page, a right click switches bluetooth on or off
-        this.btTile.button.connect("clicked", () => this.stack.set_visible_child_name("bluetooth"));
+        this.btTile.button.connect("clicked", () => {
+            this.btDevices.refresh();
+            this.stack.set_visible_child_name("bluetooth");
+        });
         const btPower = new Gtk.GestureClick({ button: 3 });
         btPower.connect("pressed", () => bluetooth.get_adapter()?.set_powered(!bluetooth.get_is_powered()));
         this.btTile.button.add_controller(btPower);
@@ -283,6 +286,8 @@ export default class QuickSettings extends Island {
             this.wifiPage.close();
             this.outputs.cancelRenames();
             this.inputs.cancelRenames();
+            this.outputs.collapseHidden();
+            this.inputs.collapseHidden();
         });
     }
 

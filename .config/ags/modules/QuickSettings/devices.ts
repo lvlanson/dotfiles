@@ -39,6 +39,10 @@ export class BluetoothDevices extends Gtk.Box {
     private pairedItems: Map<string, DeviceRow> = new Map();
     private foundItems: Map<string, DeviceRow> = new Map();
     private deviceHandlers: Map<string, Array<number>> = new Map();
+    // the device object each listed address belongs to: bluez replaces the
+    // objects (suspend, bluetoothd or adapter restart), sometimes adding the
+    // new one before the old one is removed
+    private devices: Map<string, AstalBluetooth.Device> = new Map();
     private pairingTimers: Map<string, Timer> = new Map();
     private scanning: boolean = false
 
@@ -61,11 +65,22 @@ export class BluetoothDevices extends Gtk.Box {
         this.append(this.scanButton);
         this.append(this.foundSection);
 
-        for (const device of bluetooth.get_devices()) {
-            this.addDevice(device);
-        }
+        this.refresh();
         bluetooth.connect("device-added", (_, device) => this.addDevice(device));
         bluetooth.connect("device-removed", (_, device) => this.removeDevice(device));
+    }
+
+    // rebuilds the lists from the devices bluez knows right now
+    public refresh(): void {
+        const current = bluetooth.get_devices();
+        for (const [address, device] of [...this.devices]) {
+            if (!current.includes(device)) {
+                this.forgetDevice(address);
+            }
+        }
+        for (const device of current) {
+            this.addDevice(device);
+        }
     }
 
     public startScan(): void {
@@ -104,9 +119,15 @@ export class BluetoothDevices extends Gtk.Box {
     }
 
     private addDevice(device: AstalBluetooth.Device) {
-        if (this.deviceHandlers.has(device.address)) {
+        const known = this.devices.get(device.address);
+        if (known === device) {
             return;
         }
+        if (known) {
+            // a new object for an address already listed: drop the stale one
+            this.forgetDevice(device.address);
+        }
+        this.devices.set(device.address, device);
         this.deviceHandlers.set(device.address, [
             device.connect("notify::paired", () => this.onPairedChanged(device)),
             device.connect("notify::connected", () => this.updateDeviceRow(device)),
@@ -117,12 +138,23 @@ export class BluetoothDevices extends Gtk.Box {
     }
 
     private removeDevice(device: AstalBluetooth.Device) {
-        for (const id of this.deviceHandlers.get(device.address) ?? []) {
-            device.disconnect(id);
+        // a late removal of a replaced object must not drop the new row
+        if (this.devices.get(device.address) !== device) {
+            return;
         }
-        this.deviceHandlers.delete(device.address);
+        this.forgetDevice(device.address);
         this.clearPairingTimer(device.address);
-        this.removeRow(device.address);
+    }
+
+    // disconnects the handlers of the listed device and drops its row
+    private forgetDevice(address: string) {
+        const device = this.devices.get(address);
+        for (const id of this.deviceHandlers.get(address) ?? []) {
+            device?.disconnect(id);
+        }
+        this.deviceHandlers.delete(address);
+        this.devices.delete(address);
+        this.removeRow(address);
     }
 
     // a freshly paired device gets trusted and connected right away
@@ -249,7 +281,18 @@ export class BluetoothDevices extends Gtk.Box {
 
 // -------------------------------------------------------------------- audio
 
-// stores custom audio device names, keyed by the stable pipewire node name
+// the config folder may not exist yet on a fresh machine
+function ensureParentDir(file: Gio.File) {
+    try {
+        file.get_parent()?.make_directory_with_parents(null);
+    } catch (err) {
+        if (!(err instanceof GLib.Error && err.matches(Gio.IOErrorEnum, Gio.IOErrorEnum.EXISTS))) {
+            throw err;
+        }
+    }
+}
+
+// stores custom audio device names, keyed by endpointKey
 class AudioNameStore {
     private file: Gio.File = Gio.File.new_for_path(
         GLib.build_filenamev([GLib.get_user_config_dir(), "ags", "config", "audio-names.json"]));
@@ -284,6 +327,7 @@ class AudioNameStore {
         } else {
             this.names[key] = name;
         }
+        ensureParentDir(this.file);
         await this.file.replace_contents_async(
             new TextEncoder().encode(JSON.stringify(this.names, null, 2)),
             null,
@@ -302,12 +346,77 @@ GObject.registerClass({ GTypeName: "QsNameStoreEmitter", Signals: { "changed": {
 
 export const audioNames = new AudioNameStore();
 
+// the audio devices hidden from the lists, by endpointKey
+class HiddenAudioStore {
+    private file: Gio.File = Gio.File.new_for_path(
+        GLib.build_filenamev([GLib.get_user_config_dir(), "ags", "config", "audio-hidden.json"]));
+    private hidden: Set<string> = new Set();
+    private loaded: Promise<void>
+
+    constructor() {
+        this.loaded = this.read();
+    }
+
+    public get ready(): Promise<void> {
+        return this.loaded;
+    }
+
+    private async read(): Promise<void> {
+        try {
+            const [contents, _] = await this.file.load_contents_async(null);
+            const list = JSON.parse(new TextDecoder("utf-8").decode(contents));
+            this.hidden = new Set(Array.isArray(list) ? list : []);
+        } catch {
+            this.hidden = new Set();
+        }
+    }
+
+    public has(key: string): boolean {
+        return this.hidden.has(key);
+    }
+
+    public async set(key: string, hidden: boolean): Promise<void> {
+        if (hidden) {
+            this.hidden.add(key);
+        } else {
+            this.hidden.delete(key);
+        }
+        this.emitter.emit("changed");
+        ensureParentDir(this.file);
+        await this.file.replace_contents_async(
+            new TextEncoder().encode(JSON.stringify([...this.hidden].sort(), null, 2)),
+            null,
+            false,
+            Gio.FileCreateFlags.REPLACE_DESTINATION,
+            null);
+    }
+
+    public emitter = new NameStoreEmitter();
+}
+
+export const hiddenAudio = new HiddenAudioStore();
+
+// the stable key of an endpoint for stored names and hidden devices: the
+// pipewire node.name (e.g. alsa_output.usb-...); the endpoint's own name is
+// empty for most alsa devices and its id changes between sessions
+export function endpointKey(endpoint: AstalWp.Endpoint): string {
+    try {
+        const nodeName = endpoint.get_pw_property("node.name");
+        if (nodeName) {
+            return nodeName;
+        }
+    } catch {
+        // older AstalWp without get_pw_property
+    }
+    return endpoint.name ?? "";
+}
+
 // the name shown for an endpoint: the custom one, else its description
 export function endpointName(endpoint: AstalWp.Endpoint | null): string {
     if (!endpoint) {
         return "No device";
     }
-    return audioNames.get(endpoint.name ?? "") ?? endpoint.description ?? endpoint.name ?? "Unknown";
+    return audioNames.get(endpointKey(endpoint)) ?? endpoint.description ?? endpoint.name ?? "Unknown";
 }
 
 // a row in an audio device list
@@ -316,28 +425,89 @@ interface AudioRow {
     nameStack: Gtk.Stack
     nameLabel: Gtk.Label
     nameEntry: Gtk.Entry
+    hideButton: Gtk.Button
+    hidden: boolean
     handlers: Array<number>
 }
 
-// all outputs or inputs: click one to make it the default, the pencil renames it
+// all outputs or inputs: click one to make it the default, the pencil renames
+// it, the eye hides it; hidden ones sit in a collapsed section to bring back
 export class AudioDevices extends Gtk.Box {
     private list: Gtk.Box
+    private hiddenList: Gtk.Box
+    private hiddenSection: Gtk.Box
+    private hiddenToggle: Gtk.Button
+    private hiddenRevealer: Gtk.Revealer
     private rows: Map<number, AudioRow> = new Map();
+    private endpoints: Map<number, AstalWp.Endpoint> = new Map();
 
     constructor(kind: "speaker" | "microphone") {
         super({ orientation: Gtk.Orientation.VERTICAL, spacing: 8 });
         this.list = new Gtk.Box({ orientation: Gtk.Orientation.VERTICAL, spacing: 4 });
+        this.hiddenList = new Gtk.Box({ orientation: Gtk.Orientation.VERTICAL, spacing: 4 });
+        this.hiddenRevealer = new Gtk.Revealer({ child: this.hiddenList, revealChild: false });
+        this.hiddenToggle = new Gtk.Button({ cssClasses: ["qs-small-button", "qs-section"], halign: Gtk.Align.START });
+        this.hiddenToggle.connect("clicked", () => {
+            this.hiddenRevealer.set_reveal_child(!this.hiddenRevealer.get_reveal_child());
+            this.syncHiddenSection();
+        });
+        this.hiddenSection = new Gtk.Box({ orientation: Gtk.Orientation.VERTICAL, spacing: 4, visible: false });
+        this.hiddenSection.append(this.hiddenToggle);
+        this.hiddenSection.append(this.hiddenRevealer);
         this.append(this.list);
+        this.append(this.hiddenSection);
 
-        // load custom names before listing devices, so rows start with the right name
-        audioNames.ready.finally(() => {
+        // load custom names and hidden devices before listing, so rows start right
+        Promise.allSettled([audioNames.ready, hiddenAudio.ready]).finally(() => {
             const endpoints = kind === "speaker" ? audio.get_speakers() : audio.get_microphones();
             for (const endpoint of endpoints ?? []) {
                 this.addEndpoint(endpoint);
             }
             audio.connect(`${kind}-added`, (_: unknown, endpoint: AstalWp.Endpoint) => this.addEndpoint(endpoint));
             audio.connect(`${kind}-removed`, (_: unknown, endpoint: AstalWp.Endpoint) => this.removeEndpoint(endpoint));
+            hiddenAudio.emitter.connect("changed", () => {
+                for (const endpoint of this.endpoints.values()) {
+                    this.placeRow(endpoint);
+                }
+            });
         });
+    }
+
+    // closes the hidden section, e.g. when the panel closes
+    public collapseHidden() {
+        this.hiddenRevealer.set_reveal_child(false);
+        this.syncHiddenSection();
+    }
+
+    // puts the row into the visible or the hidden list
+    private placeRow(endpoint: AstalWp.Endpoint) {
+        const row = this.rows.get(endpoint.id);
+        if (!row) {
+            return;
+        }
+        const key = endpointKey(endpoint);
+        const hidden = key !== "" && hiddenAudio.has(key);
+        if (row.box.get_parent() && row.hidden === hidden) {
+            return;
+        }
+        (row.box.get_parent() as Gtk.Box | null)?.remove(row.box);
+        row.hidden = hidden;
+        (hidden ? this.hiddenList : this.list).append(row.box);
+        row.hideButton.set_label(hidden ? "󰈈" : "󰈉");
+        row.hideButton.set_tooltip_text(hidden ? "Show device" : "Hide device");
+        this.syncHiddenSection();
+    }
+
+    private syncHiddenSection() {
+        let count = 0;
+        for (const row of this.rows.values()) {
+            if (row.hidden) {
+                count++;
+            }
+        }
+        this.hiddenSection.set_visible(count > 0);
+        const arrow = this.hiddenRevealer.get_reveal_child() ? "▾" : "▸";
+        this.hiddenToggle.set_label(`${arrow} HIDDEN (${count})`);
     }
 
     // leaves any rename that is still open
@@ -356,8 +526,9 @@ export class AudioDevices extends Gtk.Box {
             endpoint.connect("notify::is-default", () => this.updateRow(endpoint)),
             endpoint.connect("notify::description", () => this.updateRow(endpoint)),
         ];
-        this.list.append(row.box);
         this.rows.set(endpoint.id, row);
+        this.endpoints.set(endpoint.id, endpoint);
+        this.placeRow(endpoint);
         this.updateRow(endpoint);
     }
 
@@ -369,8 +540,10 @@ export class AudioDevices extends Gtk.Box {
         for (const id of row.handlers) {
             endpoint.disconnect(id);
         }
-        this.list.remove(row.box);
+        (row.box.get_parent() as Gtk.Box | null)?.remove(row.box);
         this.rows.delete(endpoint.id);
+        this.endpoints.delete(endpoint.id);
+        this.syncHiddenSection();
     }
 
     private createRow(endpoint: AstalWp.Endpoint): AudioRow {
@@ -415,9 +588,21 @@ export class AudioDevices extends Gtk.Box {
         });
         nameEntry.add_controller(keyController);
 
+        // hiding is keyed by endpointKey, so it survives replugging and restarts
+        const hideButton = iconButton("󰈉", "Hide device");
+        const key = endpointKey(endpoint);
+        hideButton.set_sensitive(key !== "");
+        hideButton.connect("clicked", () => {
+            if (key !== "") {
+                hiddenAudio.set(key, !hiddenAudio.has(key))
+                    .catch(err => print("saving hidden audio devices failed:", err));
+            }
+        });
+
         box.append(nameStack);
         box.append(renameButton);
-        return { box, nameStack, nameLabel, nameEntry, handlers: [] };
+        box.append(hideButton);
+        return { box, nameStack, nameLabel, nameEntry, hideButton, hidden: false, handlers: [] };
     }
 
     // syncs name and default marker with the endpoint state
@@ -440,14 +625,15 @@ export class AudioDevices extends Gtk.Box {
         if (!row) {
             return;
         }
-        row.nameEntry.set_text(audioNames.get(endpoint.name ?? "") ?? "");
+        row.nameEntry.set_text(audioNames.get(endpointKey(endpoint)) ?? "");
         row.nameStack.set_visible_child_name("entry");
         row.nameEntry.grab_focus();
     }
 
     private saveRename(endpoint: AstalWp.Endpoint, name: string) {
-        if (endpoint.name) {
-            audioNames.set(endpoint.name, name.trim())
+        const key = endpointKey(endpoint);
+        if (key !== "") {
+            audioNames.set(key, name.trim())
                 .catch(err => print("saving audio name failed:", err))
                 .finally(() => this.updateRow(endpoint));
         }
