@@ -70,7 +70,6 @@ return {
 				},
 			})
 			vim.lsp.config("basedpyright", {
-				capabilities = caps,
 				cmd = { "basedpyright-langserver", "--stdio" },
 				filetypes = { "python" },
 				root_markers = { "pyproject.toml", "setup.py", "setup.cfg", "requirements.txt" },
@@ -96,7 +95,7 @@ return {
 								variableTypes = false,
 								genericTypes = false,
 							},
-							autoImportComletions = true,
+							autoImportCompletions = true,
 						},
 					},
 				},

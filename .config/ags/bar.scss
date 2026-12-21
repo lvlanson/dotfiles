@@ -1,8 +1,6 @@
-// https://gitlab.gnome.org/GNOME/gtk/-/blob/gtk-3-24/gtk/theme/Adwaita/_colors-public.scss
 @use "modules/Workspaces/workspaces.scss";
 @use "modules/OSD/osd.scss";
 @use "modules/Tray/tray.scss";
-@use "modules/Hue/hue.scss";
 @use "modules/QuickSettings/quicksettings.scss";
 @use "modules/Dim/dim.scss";
 @use "modules/Polkit/polkit.scss";
@@ -28,6 +26,7 @@ window,
 // (GeistMono Nerd Font comes with otf-geist-mono-nerd from the setup script)
 window {
   font-family: "Adwaita Sans", "GeistMono Nerd Font Propo", sans-serif;
+  background-color: transparent;
 }
 
 // our own text and icon color instead of the GTK theme's: with a light theme
@@ -44,17 +43,13 @@ popover>contents {
   font-size: variables.bar(15px);
 }
 
-window {
-  background-color: rgba(0, 0, 0, 0);
-}
-
 /* ISLANDS */
 .centerbox>box>* {
   background-color: variables.$bg-color;
   padding: variables.bar(5px) variables.bar(18px);
   border-radius: variables.bar(14px);
   margin: variables.bar(variables.$glow-space) 0;
-  box-shadow: 0 0 variables.bar(variables.$glow-blur) variables.bar(variables.$higlight-size) variables.$highlight-color;
+  box-shadow: 0 0 variables.bar(variables.$glow-blur) variables.bar(variables.$highlight-size) variables.$highlight-color;
 }
 
 .hoverable:hover {
@@ -70,7 +65,7 @@ window {
 }
 
 .end>box {
-  margin: variables.bar(variables.$glow-space) variables.bar(variables.$higlight-size);
+  margin: variables.bar(variables.$glow-space) variables.bar(variables.$highlight-size);
 }
 
 /* General Settings */
@@ -85,6 +80,7 @@ button {
   padding: 0;
 }
 
+// every popover (islands, quick settings, tray menus) is a glowing card
 popover {
   margin-top: 5px;
 }
@@ -92,52 +88,60 @@ popover {
 popover>contents {
   background-image: none;
   background-color: variables.$bg-color;
+  border-radius: variables.$border-radius-small;
+  box-shadow: variables.$glow;
 }
 
-.tray-popover {
+/* TRAY MENUS */
+// the menus apps put in the tray: GTK's default menu items, restyled like the
+// rows of the other popovers
+popover.tray-popover {
   margin-top: 10px;
 }
 
-.popover-style {
-  border-radius: variables.$border-radius-small;
+popover.tray-popover>contents {
+  padding: 6px;
 }
 
-.popover-box {
-  padding: 22px 18px 24px 18px;
+popover.tray-popover modelbutton {
+  min-height: 0;
+  padding: 6px 12px;
+  border-radius: variables.$field-radius;
+  color: variables.$fg-color;
+  transition: background-color variables.$animation-speed;
 }
 
-popover>contents {
-  box-shadow: 0 0 4px variables.$higlight-size variables.$highlight-color;
-}
-
-.small-button {
-  all: unset;
-  padding: 3px 13px 3px 8px;
-  background-color: variables.$bg-color;
-  border-radius: 3px;
-}
-
-.small-button:hover {
+popover.tray-popover modelbutton:hover,
+popover.tray-popover modelbutton:selected {
   background-color: variables.$bg-hover-color;
 }
 
-.small-button-connecting {
-  border-color: variables.$highlight-color;
-  animation-name: connectingAnimation;
-  animation-duration: 1s;
-  animation-iteration-count: infinite;
+popover.tray-popover modelbutton:disabled {
+  color: variables.$faint-fg;
 }
 
-@keyframes connectingAnimation {
-  0% {
-    border: 0px solid variables.$highlight-color;
-  }
+popover.tray-popover modelbutton accelerator,
+popover.tray-popover modelbutton arrow {
+  color: variables.$muted-fg;
+}
 
-  50% {
-    border: 1px solid variables.$highlight-color;
-  }
+popover.tray-popover check,
+popover.tray-popover radio {
+  border: 1.5px solid variables.$muted-fg;
+  background-color: transparent;
+  background-image: none;
+  box-shadow: none;
+}
 
-  100% {
-    border: 0px solid variables.$highlight-color;
-  }
+popover.tray-popover check:checked,
+popover.tray-popover radio:checked {
+  border-color: variables.$highlight-color;
+  background-color: variables.$highlight-color;
+  color: variables.$on-highlight-fg;
+}
+
+popover.tray-popover separator {
+  min-height: 1px;
+  margin: 4px 8px;
+  background-color: variables.$tile-bg;
 }

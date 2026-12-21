@@ -33,10 +33,8 @@ export default class Tray extends Gtk.Box {
         menu.set_has_arrow(false);
         menu.set_halign(Gtk.Align.BASELINE_CENTER);
         menu.set_margin_bottom(100);
-        menu.get_child()?.add_css_class("tray-popover");
-        menu.get_child()?.add_css_class("popover-style");
+        // styled in bar.scss (TRAY MENUS)
         menu.add_css_class("tray-popover");
-
 
         trayBtn.popover = menu;
         trayBtn.insert_action_group("dbusmenu", trayItem.actionGroup);

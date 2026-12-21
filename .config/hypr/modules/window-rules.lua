@@ -6,6 +6,45 @@ hl.window_rule({
 	match = { class = "^vivaldi*" },
 	suppress_event = "maximize",
 })
+-- keep hypridle (dim / lock / screen off) away while something is fullscreen:
+-- games played with a controller send no input Hyprland counts as activity
+hl.window_rule({
+	name = "idle-inhibit-fullscreen",
+	match = { class = ".*" },
+	idle_inhibit = "fullscreen",
+})
+
+--=======================================================================--
+--====== DIALOGS: FLOATING AND CENTERED INSTEAD OF A LAYOUT TILE ======--
+--=======================================================================--
+-- Without these, a dialog without a parent window (portal file pickers,
+-- save dialogs) is tiled into the custom layout and fills a whole tile.
+local DIALOG_SIZE = "monitor_w*0.5 monitor_h*0.6"
+
+-- file pickers opened through the desktop portal (most apps, incl. flatpaks)
+hl.window_rule({
+	name = "dialog-portal-file-picker",
+	match = { class = "^(xdg-desktop-portal-gtk|xdg-desktop-portal-kde|org.freedesktop.impl.portal.desktop.kde)$" },
+	float = true,
+	size = DIALOG_SIZE,
+	center = true,
+})
+-- pickers and save dialogs an app opens itself (GTK / Qt / Electron / Firefox-based)
+hl.window_rule({
+	name = "dialog-file-title",
+	match = { title = "^(Open|Open File|Open Folder|Save|Save As|Save File|Select|Choose|File Upload|Enter name of file).*" },
+	float = true,
+	size = DIALOG_SIZE,
+	center = true,
+})
+-- any other modal popup (confirmations, settings dialogs): float, centered, own size
+hl.window_rule({
+	name = "dialog-modal",
+	match = { modal = true },
+	float = true,
+	center = true,
+})
+
 --=======================================================================--
 --====== HANDLING WINDOWS GOING FULLSCREEN AND RETURNING MAXIMIZED ======--
 --== If a window goes fullscreen it should return to its initial state ==--

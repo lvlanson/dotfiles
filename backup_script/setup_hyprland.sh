@@ -50,23 +50,29 @@ fonts=(otf-geist-mono-nerd          # terminal, hyprlock
 hyprland=(hyprland hyprlock hypridle hyprsunset
     xdg-desktop-portal-hyprland xdg-desktop-portal-gtk qt6-wayland
     wl-clipboard grim slurp playerctl brightnessctl socat
+    cliphist                        # clipboard history (autostart.lua, SUPER + SHIFT + V)
     power-profiles-daemon           # power profile in the settings window
+    gnome-keyring                   # Secret Service (zapfast etc.), unlocked at login by sddm's PAM
     pipewire pipewire-pulse wireplumber bluez bluez-utils)
 
 # ags shell: runtime libraries (the Astal libs come from the AUR, see ags_aur)
 ags=(gtk4-layer-shell polkit libsoup3 vte4 dart-sass typescript npm
     bottom          # system monitor island
-    yt-dlp ffmpeg)  # music downloader
+    yt-dlp ffmpeg   # music downloader
+    avahi           # Hue menu finds the bridge over mDNS (avahi-daemon, see step_services)
+    libnotify)      # notify-send (battery warning)
 
 # build dependencies of the Hyprland plugins (hyprexpo, HyprCapture)
 plugin_build=(cmake meson cpio pkgconf nlohmann-json openssl icu lua glib2
     qt6-base qt6-svg qt6-wayland layer-shell-qt libpulse fftw)
 
-# command line tools (aliased in .zshrc), prebuilt instead of built with cargo
+# command line tools (aliased in .zshrc), prebuilt instead of built with cargo;
+# eza is the maintained fork of exa (exa is unmaintained and gone from the repos)
 cli_tools=(eza bat dust procs tealdeer skim ouch)
 
 packages=(nautilus thunar loupe showtime adw-gtk-theme bluetui sddm
     gradia termscp qt6-declarative
+    discord         # SUPER + D runs `discord`, which the flatpak doesn't provide
     gstreamer gst-plugins-base gst-plugins-good gst-plugin-gtk4 gst-plugins-bad-libs
     gst-plugins-bad gst-plugins-ugly gst-libav)
 
@@ -77,7 +83,7 @@ nvim_packages=(neovim python-black python-isort stylua tree-sitter-cli
     openssh)            # remote-nvim
 
 ags_aur=(aylurs-gtk-shell-git
-    libastal-4-git libastal-io-git libastal-gjs-git
+    libastal-4-git libastal-io-git
     libastal-hyprland-git libastal-wireplumber-git libastal-bluetooth-git
     libastal-tray-git libastal-notifd-git libastal-apps-git libastal-mpris-git
     libastal-battery-git libastal-powerprofiles-git libastal-network-git)
@@ -87,9 +93,9 @@ aur_packages=(awww-git waypaper
     wezterm-git zen-browser-bin brave-bin mullvad-vpn-bin shelly
     zapfast-bin gnome-extensions-cli)
 
-flatpak=(com.discordapp.Discord
-    org.telegram.desktop
+flatpak=(org.telegram.desktop
     org.zotero.Zotero
+    io.gitlab.adhami3310.Impression     # writes ISO images to USB sticks
     com.github.tchx84.Flatseal
     md.obsidian.Obsidian
     com.valvesoftware.Steam
@@ -196,10 +202,18 @@ step_services() {
     elephant service enable || true
     systemctl --user enable --now elephant.service ||
         warn "elephant.service not enabled (is elephant installed?)"
+    # BlueZ only keeps pairing keys while a pairing agent is registered, and the
+    # bar's bluetooth menu registers none: without this, paired devices are never
+    # bonded and can't reconnect on their own
+    sudo sed -i -e 's/^#\?AlwaysPairable *=.*/AlwaysPairable = true/' \
+        -e 's/^#\?JustWorksRepairing *=.*/JustWorksRepairing = always/' /etc/bluetooth/main.conf
     sudo systemctl enable bluetooth.service
+    sudo systemctl try-restart bluetooth.service
     sudo systemctl enable mullvad-daemon.service ||
         warn "mullvad-daemon.service not enabled (is mullvad-vpn-bin installed?)"
     sudo systemctl enable --now power-profiles-daemon.service
+    # mDNS, the Hue menu in the bar discovers the bridge with it
+    sudo systemctl enable --now avahi-daemon.service
 }
 
 # only on machines with a battery: Wi-Fi through NetworkManager (a desktop on a
@@ -263,6 +277,23 @@ step_apps() {
 
     # default image viewer
     xdg-mime default org.gnome.Loupe.desktop image/jpeg image/gif image/png image/webp
+
+    # text and code files open in Neovim, in a new WezTerm window
+    # (launcher: .local/share/applications/nvim-wezterm.desktop, stowed)
+    xdg-mime default nvim-wezterm.desktop \
+        text/plain text/x-log text/x-readme application/x-zerosize \
+        text/x-diff text/x-patch \
+        application/json application/x-yaml application/yaml application/toml text/x-toml \
+        application/xml text/xml text/x-ini application/x-desktop \
+        text/x-python text/x-python3 text/x-lua text/x-rust text/x-go \
+        text/x-csrc text/x-chdr text/x-c++src text/x-c++hdr \
+        text/x-shellscript application/x-shellscript text/x-makefile text/x-cmake \
+        text/javascript application/javascript text/x-typescript text/css \
+        text/x-tex text/markdown text/x-markdown
+
+    # folders in Nautilus, every browser link in Zen
+    xdg-mime default org.gnome.Nautilus.desktop inode/directory
+    xdg-mime default zen.desktop x-scheme-handler/about x-scheme-handler/unknown
 
     # git
     git config --global user.name "Thomas Davies"

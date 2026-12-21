@@ -2,10 +2,18 @@ local monitors = require("modules.monitors")
 
 hl.on("hyprland.start", function()
 	-- initiate systemd services
-	hl.dispatch(hl.dsp.exec_cmd("dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP"))
-	hl.dispatch(hl.dsp.exec_cmd("systemctl --user import-environment WAYLAND_DISPLAY XDG_CURRENT_DESKTOP"))
-	hl.dispatch(hl.dsp.exec_cmd("systemctl --user start hyprland-session.target"))
+	-- hand the whole session environment (HYPRLAND_INSTANCE_SIGNATURE, DISPLAY,
+	-- XDG_SESSION_TYPE, ...) to dbus and systemd, so portals and services
+	-- started by them can reach Hyprland; --systemd covers import-environment
+	hl.dispatch(hl.dsp.exec_cmd(
+		"dbus-update-activation-environment --systemd --all && systemctl --user start hyprland-session.target"
+	))
 	hl.dispatch(hl.dsp.exec_cmd("systemctl --user start elephant hypridle"))
+	-- whatsapp
+	hl.dispatch(hl.dsp.exec_cmd("zapfast --start-hidden"))
+	-- clipboard history (SUPER + SHIFT + V), text and images
+	hl.dispatch(hl.dsp.exec_cmd("wl-paste --type text --watch cliphist store"))
+	hl.dispatch(hl.dsp.exec_cmd("wl-paste --type image --watch cliphist store"))
 	-- start bar
 	hl.dispatch(hl.dsp.exec_cmd(bar))
 	-- app launcher service: walker opens instantly and keeps its state

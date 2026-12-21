@@ -1,8 +1,5 @@
+@use "sass:color";
 @use "../../variables";
-
-$tile-bg: rgb(58, 58, 72);
-$tile-on-fg: rgb(15, 26, 32);
-$muted-fg: rgb(196, 202, 214);
 
 .qs-panel {
   min-width: 380px;
@@ -17,7 +14,7 @@ $muted-fg: rgb(196, 202, 214);
 .qs-section {
   font-size: 12px;
   font-weight: bold;
-  color: $muted-fg;
+  color: variables.$muted-fg;
   margin-top: 4px;
 }
 
@@ -27,7 +24,7 @@ $muted-fg: rgb(196, 202, 214);
   min-width: 36px;
   min-height: 36px;
   border-radius: 999px;
-  background-color: $tile-bg;
+  background-color: variables.$tile-bg;
   transition: box-shadow 0.15s ease-out, background-color variables.$animation-speed;
 }
 
@@ -45,7 +42,7 @@ $muted-fg: rgb(196, 202, 214);
 }
 
 .qs-power-hold.qs-holding {
-  box-shadow: inset 0 0 0 18px rgba(183, 243, 255, 0.55);
+  box-shadow: inset 0 0 0 18px color.change(variables.$highlight-color, $alpha: 0.55);
   transition: box-shadow 1s linear;
 }
 
@@ -54,7 +51,7 @@ $muted-fg: rgb(196, 202, 214);
   all: unset;
   padding: 10px 12px;
   border-radius: 14px;
-  background-color: $tile-bg;
+  background-color: variables.$tile-bg;
   transition: background-color variables.$animation-speed, color variables.$animation-speed;
 }
 
@@ -64,11 +61,11 @@ $muted-fg: rgb(196, 202, 214);
 
 .qs-tile-on {
   background-color: variables.$highlight-color;
-  color: $tile-on-fg;
+  color: variables.$on-highlight-fg;
 }
 
 .qs-tile-on:hover {
-  background-color: rgb(212, 248, 255);
+  background-color: variables.$highlight-hover;
 }
 
 .qs-tile-icon {
@@ -85,7 +82,7 @@ $muted-fg: rgb(196, 202, 214);
 }
 
 .qs-tile:not(.qs-tile-on) .qs-tile-sub {
-  color: $muted-fg;
+  color: variables.$muted-fg;
 }
 
 .qs-chevron {
@@ -101,50 +98,27 @@ $muted-fg: rgb(196, 202, 214);
 
 .qs-value {
   font-size: 13px;
-  color: $muted-fg;
+  color: variables.$muted-fg;
 }
 
-scale.qs-scale trough {
-  min-height: 8px;
-  border-radius: 999px;
-  background-color: $tile-bg;
-}
-
-scale.qs-scale highlight {
-  border-radius: 999px;
-  background-color: variables.$highlight-color;
-}
-
-scale.qs-scale slider {
-  min-width: 16px;
-  min-height: 16px;
-  margin: -4px;
-  border-radius: 999px;
-  border: none;
-  background-image: none;
-  background-color: white;
-  box-shadow: 0 0 6px variables.$highlight-color;
+scale.qs-scale {
+  @include variables.scale;
 }
 
 .qs-muted scale.qs-scale highlight {
-  background-color: rgb(110, 116, 128);
+  background-color: variables.$faint-fg;
 }
 
 .qs-muted .qs-slider-icon {
-  color: $muted-fg;
+  color: variables.$muted-fg;
 }
 
 // pills and small buttons
+// the small button of the panels
 .qs-pill {
-  all: unset;
+  @include variables.button;
   padding: 5px 12px;
-  border-radius: 999px;
   font-size: 13px;
-  background-color: $tile-bg;
-}
-
-.qs-pill:hover {
-  background-color: variables.$bg-hover-color;
 }
 
 .qs-back {
@@ -184,11 +158,11 @@ scale.qs-scale slider {
 // device rows on the sub-pages
 .qs-row {
   padding: 4px 6px 4px 10px;
-  border-radius: 10px;
+  border-radius: variables.$field-radius;
 }
 
 .qs-row-active {
-  background-color: $tile-bg;
+  background-color: variables.$tile-bg;
   font-weight: bold;
 }
 
@@ -201,7 +175,7 @@ scale.qs-scale slider {
   min-width: 8px;
   min-height: 8px;
   border-radius: 999px;
-  border: 1.5px solid rgb(139, 147, 163);
+  border: 1.5px solid variables.$muted-fg;
 }
 
 .qs-row-active .qs-dot {
@@ -210,13 +184,15 @@ scale.qs-scale slider {
   box-shadow: 0 0 6px variables.$highlight-color;
 }
 
+// renaming a device or audio output in its row
 .qs-rename-entry {
-  min-height: 0;
-  padding: 2px 6px;
+  @include variables.field;
+  padding: 2px 8px;
+  border-radius: 8px;
 }
 
 .hue-error {
-  color: rgb(255, 180, 170);
+  color: variables.$critical-color;
   font-size: 12px;
 }
 
@@ -227,7 +203,12 @@ scale.qs-scale slider {
 }
 
 .wifi-error {
-  color: rgb(255, 150, 140);
+  color: variables.$critical-color;
+}
+
+// bluetooth page: why the last connect or pair attempt failed
+.bt-error {
+  color: variables.$critical-color;
 }
 
 .wifi-password {
@@ -235,25 +216,7 @@ scale.qs-scale slider {
 }
 
 switch.qs-switch {
-  border-radius: 999px;
-  background-color: $tile-bg;
-  border: none;
-}
-
-switch.qs-switch:checked {
-  background-color: variables.$highlight-color;
-}
-
-switch.qs-switch slider {
-  border-radius: 999px;
-  background-image: none;
-  background-color: $muted-fg;
-  border: none;
-  box-shadow: none;
-}
-
-switch.qs-switch:checked slider {
-  background-color: rgb(15, 26, 32);
+  @include variables.switch;
 }
 
 // the island in the bar: wifi, bluetooth, volume icon and level, see syncIsland()

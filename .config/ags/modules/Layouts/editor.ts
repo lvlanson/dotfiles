@@ -17,10 +17,11 @@ const EDGE_GRAB = 8;      // px around a line that grab it
 const MIN_RATIO = 0.05;
 const GAP = 4;            // px between the tiles on the canvas
 
-// colours of the shell (ags/variables.scss)
+// the canvas is drawn with cairo, not CSS: keep these in step with
+// ags/variables.scss ($tile-bg, $bg-hover-color, $highlight-color, $muted-fg)
 type RGBA = [number, number, number, number];
 const TILE: RGBA = [58 / 255, 58 / 255, 72 / 255, 1];
-const TILE_HOVER: RGBA = [90 / 255, 90 / 255, 100 / 255, 1];
+const TILE_HOVER: RGBA = [90 / 255, 90 / 255, 90 / 255, 0.9];
 const HIGHLIGHT: RGBA = [183 / 255, 243 / 255, 255 / 255, 1];
 const TEXT_MUTED: RGBA = [196 / 255, 202 / 255, 214 / 255, 0.8];
 

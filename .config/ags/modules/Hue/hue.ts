@@ -30,8 +30,7 @@ export class HueMenu extends Gtk.Box {
     constructor() {
         super({
             orientation: Gtk.Orientation.VERTICAL,
-            cssClasses: ["hue-menu"],
-        });
+                    });
 
         // setup menu widgets
         const boxOptions = {
@@ -251,32 +250,6 @@ export class HueMenu extends Gtk.Box {
 
 }
 
-// stand-alone bar island with the hue menu in a popover
-export default class Hue extends Gtk.Box {
-    constructor() {
-        super({
-            vexpand: false,
-            hexpand: false,
-            cssClasses: ["hoverable", "hue"],
-        });
-        this.append(new Gtk.Label({ label: "󰌵" }));
-
-        const menu = new HueMenu();
-        const popover = new Gtk.Popover({ hasArrow: false });
-        const popoverBox = new Gtk.Box({ cssClasses: ["popover-box"] });
-        popoverBox.append(menu);
-        popover.set_child(popoverBox);
-        popover.set_parent(this);
-
-        const gesture = new Gtk.GestureClick();
-        gesture.connect("pressed", () => {
-            popover.popup();
-            menu.refresh();
-        });
-        this.add_controller(gesture);
-    }
-}
-
 class HueZoneControl extends Gtk.Box {
     private zoneId: string
     private label: Gtk.Label
@@ -302,7 +275,7 @@ class HueZoneControl extends Gtk.Box {
             valign: Gtk.Align.CENTER,
             hexpand: false,
             vexpand: false,
-            cssClasses: ["hue-switch"],
+            cssClasses: ["qs-switch"],
             active: on,
         });
         this.slider = Gtk.Scale.new_with_range(
@@ -313,7 +286,7 @@ class HueZoneControl extends Gtk.Box {
         );
         this.slider.set_hexpand(true);
         this.slider.set_value(brightness);
-        this.slider.add_css_class("hue-scale");
+        this.slider.add_css_class("qs-scale");
 
         this.toggle.connect("state-set", (_, state) => {
             this.emit("toggled", state, zoneId);
@@ -377,10 +350,6 @@ GObject.registerClass({
         },
     },
 }, HueMenu);
-
-GObject.registerClass({
-    GTypeName: "HueClass",
-}, Hue);
 
 GObject.registerClass({
     GTypeName: "HueZoneControlClass",

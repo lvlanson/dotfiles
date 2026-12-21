@@ -101,13 +101,13 @@ class OsdWindowClass extends Astal.Window {
                 drawValue: false,
                 sensitive: false,
                 hexpand: true,
-                widthRequest: 200,
+                widthRequest: 300,
             });
             this._brightnessScale.set_range(0, 100);
             this._brightnessScale.add_css_class("volume-scale");
             const top = new Gtk.Box({ spacing: 8, marginStart: 5, marginEnd: 5 });
             top.append(this._brightnessIcon);
-            top.append(new Gtk.Label({ label: "Brightness", marginStart: 16 }));
+            top.append(new Gtk.Label({ label: "Brightness", marginStart: 2 }));
             top.append(new Gtk.Box({ hexpand: true }));
             top.append(this._brightnessValue);
             this._brightnessBox = new Gtk.Box({ orientation: Gtk.Orientation.VERTICAL });
@@ -158,7 +158,7 @@ class SoundOsdBox extends Gtk.Box {
         this._volume = new Gtk.Label();
         this._deviceName = new Gtk.Label();
         this._icon = new Gtk.Label();
-        let startBox = new Gtk.Box({ spacing: 24 });
+        let startBox = new Gtk.Box({ spacing: 10 });
         startBox.append(this._icon);
         startBox.append(this._deviceName);
 
@@ -182,7 +182,7 @@ class SoundOsdBox extends Gtk.Box {
             sensitive: false,
             hexpand: true,
             halign: Gtk.Align.FILL,
-            widthRequest: 200,
+            widthRequest: 300,
         });
         this._volumeScale.set_range(0, 140);
         this._volumeScale.add_css_class("volume-scale");

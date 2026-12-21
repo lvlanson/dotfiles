@@ -1,30 +1,162 @@
-$fg-color: #{rgb(255,255,255)};
-$bg-color: #{rgba(45, 45, 55, 0.9)};
-$bg-hover-color: #{rgba(90, 90, 90, 0.9)};
-$highlight-color: #{rgba(183, 243, 255, 1)};
-$item-color: #{rgb(0, 60, 80, )};
-$item-hover: #{rgb(0, 80, 100)};
-$higlight-size: 3px;
+@use "sass:color";
+
+// THEME
+// Every color, size and shared widget style of the shell lives here, so the
+// modules only pick from it. Nothing in this file produces CSS by itself.
+
+// text
+$fg-color: rgb(255, 255, 255);
+// secondary text and icons: captions, hints, times, inactive icons
+$muted-fg: rgb(196, 202, 214);
+// even fainter: disabled bits, the level of a muted slider
+$faint-fg: color.change($muted-fg, $alpha: 0.5);
+// text and icons on the highlight color (a lit-up tile, a primary button)
+$on-highlight-fg: rgb(15, 26, 32);
+
+// surfaces
+// bar islands and popovers
+$bg-color: rgba(45, 45, 55, 0.9);
+// floating cards: dialogs, notifications, the OSD
+$card-bg: rgba(45, 45, 55, 0.97);
+// tiles, text fields and buttons on a popover or card
+$tile-bg: rgb(58, 58, 72);
+$bg-hover-color: rgba(90, 90, 90, 0.9);
+// the dimmed screen behind a dialog
+$backdrop-color: rgba(0, 0, 0, 0.45);
+
+// accent
+$highlight-color: rgb(183, 243, 255);
+// a lit-up tile or primary button under the pointer
+$highlight-hover: rgb(212, 248, 255);
+// errors, critical notifications, destructive actions, low battery
+$critical-color: rgb(255, 180, 170);
+
+// glow
+$highlight-size: 3px;
 // blur of the islands' glow. The blur fades out over its whole radius, but its
 // outer half is nearly transparent: keeping only spread + half the blur between
 // the islands and the edges of the bar window lets the visible glow just touch
 // the screen border and the windows below (the faint tail is clipped)
 $glow-blur: 4px;
-$glow-space: $higlight-size + $glow-blur * 0.5;
-$higlight-size-small: #{0.5px};
-$font-family: #{"Geist"};
-$border-radius-small: #{15px};
-$border-radius-big: #{30px};
-$glow-color: rgba(183, 243, 255, 1);
-$inactive-icon-size: 7px;
+$glow-space: $highlight-size + $glow-blur * 0.5;
+// the halo around popovers and floating cards
+$glow: 0 0 $glow-blur $highlight-size $highlight-color;
+// the halo of a focused text field
+$focus-glow: 0 0 0 1px $highlight-color, 0 0 6px $highlight-color;
+
+// shapes and motion
+$border-radius-small: 15px;
+$field-radius: 10px;
 $icon-size: 12px;
-$animation-speed: 0.1s;
 $icon-margin: 5px;
-$active-text-color: rgba(107, 230, 255);
+$animation-speed: 0.1s;
 
 // a size in the bar: the base size times the bar's scale (settings window:
 // Bar > Size). modules/barScale.ts sets --bar-scale on .centerbox and every
 // widget in the bar inherits it, so the whole bar grows and shrinks evenly.
 @function bar($px) {
   @return calc(#{$px} * var(--bar-scale));
+}
+
+// SHARED WIDGET STYLES
+
+// a floating card: dialogs, notification popups, the OSD
+@mixin card {
+  border-radius: $border-radius-small;
+  background-color: $card-bg;
+  color: $fg-color;
+  box-shadow: $glow;
+}
+
+// a text field: dark, glowing while it has the focus
+@mixin field {
+  min-height: 0;
+  padding: 8px 12px;
+  border-radius: $field-radius;
+  border: none;
+  outline: none;
+  background-color: $tile-bg;
+  color: $fg-color;
+  box-shadow: none;
+  transition: box-shadow $animation-speed;
+
+  &:focus-within {
+    box-shadow: $focus-glow;
+  }
+}
+
+// a pill button with a label
+@mixin button {
+  all: unset;
+  padding: 7px 16px;
+  border-radius: 999px;
+  background-color: $tile-bg;
+  transition: background-color $animation-speed;
+
+  &:hover {
+    background-color: $bg-hover-color;
+  }
+
+  &:disabled {
+    opacity: 0.5;
+  }
+}
+
+// the main action of a card or panel
+@mixin button-primary {
+  background-color: $highlight-color;
+  color: $on-highlight-fg;
+  font-weight: bold;
+
+  &:hover {
+    background-color: $highlight-hover;
+  }
+}
+
+// an on/off switch, lit up while on
+@mixin switch {
+  border-radius: 999px;
+  background-color: $tile-bg;
+  border: none;
+
+  &:checked {
+    background-color: $highlight-color;
+  }
+
+  slider {
+    border-radius: 999px;
+    background-image: none;
+    background-color: $muted-fg;
+    border: none;
+    box-shadow: none;
+  }
+
+  &:checked slider {
+    background-color: $on-highlight-fg;
+  }
+}
+
+// a level slider: highlight-colored level on a dark trough, white knob
+@mixin scale {
+  trough {
+    min-height: 8px;
+    border-radius: 999px;
+    background-color: $tile-bg;
+  }
+
+  highlight {
+    border-radius: 999px;
+    background-color: $highlight-color;
+  }
+
+  slider {
+    min-width: 16px;
+    min-height: 16px;
+    margin: -4px;
+    border-radius: 999px;
+    border: none;
+    background-image: none;
+    background-color: $fg-color;
+    box-shadow: 0 0 6px $highlight-color;
+  }
 }

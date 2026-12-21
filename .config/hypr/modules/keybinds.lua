@@ -20,8 +20,15 @@ hl.bind(mainMod .. " + D", hl.dsp.exec_cmd("discord"), desc("Apps: Discord"))
 hl.bind(mainMod .. " + O", hl.dsp.exec_cmd("flatpak run md.obsidian.Obsidian"), desc("Apps: Obsidian"))
 hl.bind(mainMod .. " + A", hl.dsp.exec_cmd("~/.local/bin/omatunes"), desc("Apps: Music player"))
 hl.bind("CTRL + ALT + Delete", hl.dsp.exec_cmd("wezterm start btm"), desc("Apps: System monitor"))
+hl.bind(mainMod .. " + SHIFT + W", hl.dsp.exec_cmd("zapfast"), desc("Apps: Whatsapp"))
 -- screenshots: HyprCapture binds in plugins.lua
 hl.bind(mainMod .. " + W", hl.dsp.exec_cmd("waypaper --random > /dev/null 2>&1"), desc("Apps: Random wallpaper"))
+-- clipboard history (filled by cliphist, see autostart.lua), pick an entry to copy it again
+hl.bind(
+	mainMod .. " + SHIFT + V",
+	hl.dsp.exec_cmd("cliphist list | walker --dmenu -p 'Clipboard' | cliphist decode | wl-copy"),
+	desc("Apps: Clipboard history")
+)
 hl.bind(mainMod .. " + F1", hl.dsp.exec_cmd("ags request keybinds"), desc("Apps: Show this keybind overview"))
 -- debugger
 hl.bind(
@@ -42,14 +49,46 @@ hl.bind(mainMod .. " + F", function()
 end, desc("Windows: Toggle fullscreen"))
 hl.bind(mainMod .. " + plus", hl.dsp.window.move({ monitor = "+1" }), desc("Windows: Move to next monitor"))
 hl.bind(mainMod .. " + minus", hl.dsp.window.move({ monitor = "-1" }), desc("Windows: Move to previous monitor"))
-hl.bind(mainMod .. " + H", hl.dsp.window.swap({ direction = "left" }), desc("Windows: Swap with the one left / down / up / right"))
-hl.bind(mainMod .. " + J", hl.dsp.window.swap({ direction = "down" }), desc("Windows: Swap with the one left / down / up / right"))
-hl.bind(mainMod .. " + K", hl.dsp.window.swap({ direction = "up" }), desc("Windows: Swap with the one left / down / up / right"))
-hl.bind(mainMod .. " + L", hl.dsp.window.swap({ direction = "right" }), desc("Windows: Swap with the one left / down / up / right"))
-hl.bind(mainMod .. " + ALT + H", hl.dsp.focus({ direction = "left" }), desc("Windows: Focus the one left / down / up / right"))
-hl.bind(mainMod .. " + ALT + J", hl.dsp.focus({ direction = "down" }), desc("Windows: Focus the one left / down / up / right"))
-hl.bind(mainMod .. " + ALT + K", hl.dsp.focus({ direction = "up" }), desc("Windows: Focus the one left / down / up / right"))
-hl.bind(mainMod .. " + ALT + L", hl.dsp.focus({ direction = "right" }), desc("Windows: Focus the one left / down / up / right"))
+hl.bind(
+	mainMod .. " + H",
+	hl.dsp.window.swap({ direction = "left" }),
+	desc("Windows: Swap with the one left / down / up / right")
+)
+hl.bind(
+	mainMod .. " + J",
+	hl.dsp.window.swap({ direction = "down" }),
+	desc("Windows: Swap with the one left / down / up / right")
+)
+hl.bind(
+	mainMod .. " + K",
+	hl.dsp.window.swap({ direction = "up" }),
+	desc("Windows: Swap with the one left / down / up / right")
+)
+hl.bind(
+	mainMod .. " + L",
+	hl.dsp.window.swap({ direction = "right" }),
+	desc("Windows: Swap with the one left / down / up / right")
+)
+hl.bind(
+	mainMod .. " + ALT + H",
+	hl.dsp.focus({ direction = "left" }),
+	desc("Windows: Focus the one left / down / up / right")
+)
+hl.bind(
+	mainMod .. " + ALT + J",
+	hl.dsp.focus({ direction = "down" }),
+	desc("Windows: Focus the one left / down / up / right")
+)
+hl.bind(
+	mainMod .. " + ALT + K",
+	hl.dsp.focus({ direction = "up" }),
+	desc("Windows: Focus the one left / down / up / right")
+)
+hl.bind(
+	mainMod .. " + ALT + L",
+	hl.dsp.focus({ direction = "right" }),
+	desc("Windows: Focus the one left / down / up / right")
+)
 
 -- WORKSPACE BINDINGS
 -- 1-9 are slots on the focused monitor (see monitors.lua for the numbering)
@@ -70,14 +109,38 @@ for slot = 1, monitors.workspaces_per_monitor do
 	end, desc("Workspaces: Move window to workspace"))
 end
 -- scroll through the workspaces in use on the focused monitor
-hl.bind(mainMod .. " + mouse_down", hl.dsp.focus({ workspace = "m+1" }), desc("Workspaces: Next / previous workspace in use"))
-hl.bind(mainMod .. " + mouse_up", hl.dsp.focus({ workspace = "m-1" }), desc("Workspaces: Next / previous workspace in use"))
+hl.bind(
+	mainMod .. " + mouse_down",
+	hl.dsp.focus({ workspace = "m+1" }),
+	desc("Workspaces: Next / previous workspace in use")
+)
+hl.bind(
+	mainMod .. " + mouse_up",
+	hl.dsp.focus({ workspace = "m-1" }),
+	desc("Workspaces: Next / previous workspace in use")
+)
 
 -- LAYOUT: move the edges of the focused tile of the custom layouts (see layouts.lua)
-hl.bind(mainMod .. " + CTRL + Left", hl.dsp.layout("move left 0.03"), desc("Layout: Move the tile edge", { repeating = true }))
-hl.bind(mainMod .. " + CTRL + Down", hl.dsp.layout("move down 0.03"), desc("Layout: Move the tile edge", { repeating = true }))
-hl.bind(mainMod .. " + CTRL + Up", hl.dsp.layout("move up 0.03"), desc("Layout: Move the tile edge", { repeating = true }))
-hl.bind(mainMod .. " + CTRL + Right", hl.dsp.layout("move right 0.03"), desc("Layout: Move the tile edge", { repeating = true }))
+hl.bind(
+	mainMod .. " + CTRL + Left",
+	hl.dsp.layout("move left 0.03"),
+	desc("Layout: Move the tile edge", { repeating = true })
+)
+hl.bind(
+	mainMod .. " + CTRL + Down",
+	hl.dsp.layout("move down 0.03"),
+	desc("Layout: Move the tile edge", { repeating = true })
+)
+hl.bind(
+	mainMod .. " + CTRL + Up",
+	hl.dsp.layout("move up 0.03"),
+	desc("Layout: Move the tile edge", { repeating = true })
+)
+hl.bind(
+	mainMod .. " + CTRL + Right",
+	hl.dsp.layout("move right 0.03"),
+	desc("Layout: Move the tile edge", { repeating = true })
+)
 hl.bind(mainMod .. " + CTRL + 0", hl.dsp.layout("reset"), desc("Layout: Reset the tile sizes"))
 -- drag the line between two tiles, or SUPER + right drag anywhere in a tile
 hl.bind("mouse:272", function()
@@ -89,33 +152,37 @@ end, desc("Layout: Resize the tile under the cursor"))
 hl.bind("mouse:272", layouts.stop_drag, { release = true, non_consuming = true, ignore_mods = true })
 hl.bind("mouse:273", layouts.stop_drag, { release = true, non_consuming = true, ignore_mods = true })
 
--- MEDIA KEYS
-hl.bind("XF86AudioPlay", hl.dsp.exec_cmd("playerctl play-pause"), desc("Media: Play / pause"))
-hl.bind("XF86AudioNext", hl.dsp.exec_cmd("playerctl next"), desc("Media: Next track"))
-hl.bind("XF86AudioPrev", hl.dsp.exec_cmd("playerctl previous"), desc("Media: Previous track"))
-hl.bind("XF86AudioStop", hl.dsp.exec_cmd("playerctl stop"), desc("Media: Stop"))
+-- MEDIA KEYS (locked: they also work on the lock screen)
+hl.bind("XF86AudioPlay", hl.dsp.exec_cmd("playerctl play-pause"), desc("Media: Play / pause", { locked = true }))
+hl.bind("XF86AudioNext", hl.dsp.exec_cmd("playerctl next"), desc("Media: Next track", { locked = true }))
+hl.bind("XF86AudioPrev", hl.dsp.exec_cmd("playerctl previous"), desc("Media: Previous track", { locked = true }))
+hl.bind("XF86AudioStop", hl.dsp.exec_cmd("playerctl stop"), desc("Media: Stop", { locked = true }))
 hl.bind(
 	"XF86AudioRaiseVolume",
 	hl.dsp.exec_cmd("wpctl set-volume -l 1.4 @DEFAULT_AUDIO_SINK@ 2.5%+"),
-	desc("Media: Volume up / down", { repeating = true })
+	desc("Media: Volume up / down", { repeating = true, locked = true })
 )
 hl.bind(
 	"XF86AudioLowerVolume",
 	hl.dsp.exec_cmd("wpctl set-volume -l 1.4 @DEFAULT_AUDIO_SINK@ 2.5%-"),
-	desc("Media: Volume up / down", { repeating = true })
+	desc("Media: Volume up / down", { repeating = true, locked = true })
 )
-hl.bind("XF86AudioMute", hl.dsp.exec_cmd("wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle"), desc("Media: Mute"))
-hl.bind("XF86AudioMicMute", hl.dsp.exec_cmd("wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle"), desc("Media: Mute microphone"))
+hl.bind("XF86AudioMute", hl.dsp.exec_cmd("wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle"), desc("Media: Mute", { locked = true }))
+hl.bind(
+	"XF86AudioMicMute",
+	hl.dsp.exec_cmd("wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle"),
+	desc("Media: Mute microphone", { locked = true })
+)
 -- brightness of a laptop's screen (no effect without a backlight), shown in the OSD
 hl.bind(
 	"XF86MonBrightnessUp",
 	hl.dsp.exec_cmd("brightnessctl -c backlight -e4 -n2 set 5%+ && ags request osd brightness"),
-	desc("Media: Brightness up / down", { repeating = true })
+	desc("Media: Brightness up / down", { repeating = true, locked = true })
 )
 hl.bind(
 	"XF86MonBrightnessDown",
 	hl.dsp.exec_cmd("brightnessctl -c backlight -e4 -n2 set 5%- && ags request osd brightness"),
-	desc("Media: Brightness up / down", { repeating = true })
+	desc("Media: Brightness up / down", { repeating = true, locked = true })
 )
 
 -- SYSTEM
@@ -129,12 +196,12 @@ hl.bind(mainMod .. " + CTRL + L", function()
 	hl.dispatch(hl.dsp.exec_cmd("pidof hyprlock || hyprlock"))
 end, desc("System: Lock screen"))
 hl.bind(mainMod .. " + Escape", hl.dsp.exec_cmd("systemctl suspend"), desc("System: Suspend"))
-hl.bind(mainMod .. " + CTRL + Escape", hl.dsp.exec_cmd("ags request power shutdown"), desc("System: Shut down (asks first)"))
 hl.bind(
-	mainMod .. " + M",
-	hl.dsp.exec_cmd("ags request power logout"),
-	desc("System: Log out (asks first)")
+	mainMod .. " + CTRL + Escape",
+	hl.dsp.exec_cmd("ags request power shutdown"),
+	desc("System: Shut down (asks first)")
 )
+hl.bind(mainMod .. " + M", hl.dsp.exec_cmd("ags request power logout"), desc("System: Log out (asks first)"))
 -- restart the bar (ags) / reload the hyprland config
 hl.bind(mainMod .. " + R", hl.dsp.exec_cmd("ags quit; ags run"), desc("System: Restart the bar"))
 hl.bind(mainMod .. " + SHIFT + R", hl.dsp.reload_config(), desc("System: Reload the Hyprland config"))

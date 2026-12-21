@@ -1,10 +1,5 @@
 @use "../../variables";
 
-$tile-bg: rgb(58, 58, 72);
-$tile-on-fg: rgb(15, 26, 32);
-$muted-fg: rgb(196, 202, 214);
-$critical-color: rgb(255, 180, 170);
-
 // popups: room around the cards so the halo isn't cut off
 .nt-popups {
   padding: 8px 10px 10px 10px;
@@ -18,21 +13,19 @@ $critical-color: rgb(255, 180, 170);
 
 // a popup floats like the polkit card
 .nt-popup {
+  @include variables.card;
   margin-bottom: 12px;
-  border-radius: variables.$border-radius-small;
-  background-color: rgba(45, 45, 55, 0.97);
-  box-shadow: 0 0 4px variables.$higlight-size variables.$highlight-color;
 }
 
 .nt-popup.nt-critical {
-  box-shadow: 0 0 4px variables.$higlight-size $critical-color;
+  box-shadow: 0 0 variables.$glow-blur variables.$highlight-size variables.$critical-color;
 }
 
 // in the panel it sits like a quick settings tile
 .nt-item {
   min-width: 0;
   border-radius: 14px;
-  background-color: $tile-bg;
+  background-color: variables.$tile-bg;
   transition: background-color variables.$animation-speed;
 }
 
@@ -41,7 +34,7 @@ $critical-color: rgb(255, 180, 170);
 }
 
 .nt-item.nt-critical {
-  box-shadow: inset 0 0 0 1px $critical-color;
+  box-shadow: inset 0 0 0 1px variables.$critical-color;
 }
 
 .nt-app-icon {
@@ -56,7 +49,7 @@ $critical-color: rgb(255, 180, 170);
 .nt-app,
 .nt-time {
   font-size: 12px;
-  color: $muted-fg;
+  color: variables.$muted-fg;
 }
 
 .nt-app {
@@ -69,7 +62,7 @@ $critical-color: rgb(255, 180, 170);
   min-height: 22px;
   border-radius: 999px;
   font-size: 12px;
-  color: $muted-fg;
+  color: variables.$muted-fg;
 }
 
 .nt-close label {
@@ -82,7 +75,7 @@ $critical-color: rgb(255, 180, 170);
 }
 
 .nt-image {
-  border-radius: 10px;
+  border-radius: variables.$field-radius;
 }
 
 .nt-summary {
@@ -91,11 +84,11 @@ $critical-color: rgb(255, 180, 170);
 
 .nt-body {
   font-size: 14px;
-  color: $muted-fg;
+  color: variables.$muted-fg;
 }
 
 .nt-critical .nt-summary {
-  color: $critical-color;
+  color: variables.$critical-color;
 }
 
 .nt-action {
@@ -103,11 +96,11 @@ $critical-color: rgb(255, 180, 170);
 }
 
 .nt-popup .nt-action {
-  background-color: $tile-bg;
+  background-color: variables.$tile-bg;
 }
 
 .nt-item .nt-action {
-  background-color: rgba(45, 45, 55, 0.9);
+  background-color: variables.$bg-color;
 }
 
 .nt-action:hover {
@@ -124,12 +117,7 @@ $critical-color: rgb(255, 180, 170);
 }
 
 .qs-power.nt-dnd-on {
-  background-color: variables.$highlight-color;
-  color: $tile-on-fg;
-}
-
-.qs-power.nt-dnd-on:hover {
-  background-color: rgb(212, 248, 255);
+  @include variables.button-primary;
 }
 
 .nt-empty {
@@ -138,5 +126,5 @@ $critical-color: rgb(255, 180, 170);
 
 .nt-empty-icon {
   font-size: 28px;
-  color: $muted-fg;
+  color: variables.$muted-fg;
 }

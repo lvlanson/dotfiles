@@ -24,7 +24,7 @@ export default class Island extends Gtk.Box {
         hexpand: false,
       });
       this.popoverBox = new Gtk.Box({
-        cssClasses: ["menu-popover", "temp-window-border"],
+        cssClasses: ["menu-popover"],
         orientation: Gtk.Orientation.VERTICAL,
         spacing: 9,
       });

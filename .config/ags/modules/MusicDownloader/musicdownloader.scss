@@ -1,27 +1,12 @@
 @use "../../variables";
 
-$field-bg: rgb(58, 58, 72);
-$muted-fg: rgb(196, 202, 214);
-
 // text fields: like the password prompt, they glow while focused
 .dl-entry {
-  min-height: 0;
-  padding: 8px 12px;
-  border-radius: 10px;
-  border: none;
-  outline: none;
-  background-color: $field-bg;
-  color: variables.$fg-color;
-  box-shadow: none;
-  transition: box-shadow variables.$animation-speed;
-}
-
-.dl-entry:focus-within {
-  box-shadow: 0 0 0 1px variables.$highlight-color, 0 0 6px variables.$highlight-color;
+  @include variables.field;
 }
 
 .dl-entry image {
-  color: $muted-fg;
+  color: variables.$muted-fg;
 }
 
 .dl-entry image:hover {
@@ -44,43 +29,26 @@ $muted-fg: rgb(196, 202, 214);
 }
 
 .dl-suffix {
-  color: $muted-fg;
+  color: variables.$muted-fg;
 }
 
 .dl-button {
-  all: unset;
-  padding: 9px 16px;
-  border-radius: 999px;
-  background-color: $field-bg;
-  font-weight: bold;
+  @include variables.button;
 }
 
 .dl-button label {
   min-width: 0;
 }
 
-.dl-button:hover {
-  background-color: variables.$bg-hover-color;
-}
-
 .dl-primary {
-  background-color: variables.$highlight-color;
-  color: rgb(15, 26, 32);
-}
-
-.dl-primary:hover {
-  background-color: rgb(212, 248, 255);
-}
-
-.dl-button:disabled {
-  opacity: 0.45;
+  @include variables.button-primary;
 }
 
 // progress card
 .dl-card {
   padding: 12px;
   border-radius: 12px;
-  background-color: $field-bg;
+  background-color: variables.$tile-bg;
 }
 
 .dl-track {
@@ -89,13 +57,13 @@ $muted-fg: rgb(196, 202, 214);
 
 .dl-stage {
   font-size: 12px;
-  color: $muted-fg;
+  color: variables.$muted-fg;
 }
 
 progressbar.dl-progress trough {
   min-height: 6px;
   border-radius: 999px;
-  background-color: rgb(45, 45, 55);
+  background-color: variables.$bg-color;
 }
 
 progressbar.dl-progress progress {
@@ -114,18 +82,18 @@ progressbar.dl-progress progress {
 }
 
 .dl-status-error {
-  color: rgb(255, 180, 170);
+  color: variables.$critical-color;
 }
 
 // recent downloads
 .dl-recent {
   all: unset;
   padding: 6px 10px;
-  border-radius: 10px;
+  border-radius: variables.$field-radius;
 }
 
 .dl-recent:hover {
-  background-color: $field-bg;
+  background-color: variables.$tile-bg;
 }
 
 .dl-recent-icon {

@@ -13,6 +13,10 @@ const audio = AstalWp.get_default()!.get_audio()!;
 
 Gio._promisify(Gio.File.prototype, "load_contents_async", "load_contents_finish");
 Gio._promisify(Gio.File.prototype, "replace_contents_async");
+// the gir has no finish-func annotation, so gjs does not turn these into
+// promises by itself: called without a callback they throw a TypeError
+Gio._promisify(AstalBluetooth.Device.prototype, "connect_device", "connect_device_finish");
+Gio._promisify(AstalBluetooth.Device.prototype, "disconnect_device", "disconnect_device_finish");
 
 function sectionLabel(text: string): Gtk.Label {
     return new Gtk.Label({ label: text, halign: Gtk.Align.START, cssClasses: ["qs-section"] });
@@ -28,7 +32,36 @@ function iconButton(label: string, tooltip: string): Gtk.Button {
 interface DeviceRow {
     box: Gtk.Box
     actionButton: Gtk.Button
+    // the line under the name: connected, or why the last attempt failed
+    status: Gtk.Label
     paired: boolean
+}
+
+type PendingAction = "connect" | "disconnect" | "pair" | "cancel";
+
+// turns a bluez error into a short line for the device row
+function describeBluetoothError(err: unknown): string {
+    const message = err instanceof GLib.Error ? err.message : String(err);
+    if (/host is down|page-timeout/i.test(message)) {
+        return "Not reachable: is it on and free?";
+    }
+    if (/profile-unavailable/i.test(message)) {
+        return "No usable profile on the device";
+    }
+    if (/InProgress|in progress/i.test(message)) {
+        return "Already in progress";
+    }
+    if (/NotReady/i.test(message)) {
+        return "Bluetooth is not ready";
+    }
+    if (/AuthenticationFailed|AuthenticationRejected/i.test(message)) {
+        return "Authentication failed";
+    }
+    if (/timeout|timed out/i.test(message)) {
+        return "Timed out";
+    }
+    // drop the D-Bus prefix, e.g. "GDBus.Error:org.bluez.Error.Failed: "
+    return message.replace(/^.*org\.bluez\.Error\.\w+:\s*/, "") || "Failed";
 }
 
 export class BluetoothDevices extends Gtk.Box {
@@ -44,9 +77,15 @@ export class BluetoothDevices extends Gtk.Box {
     // new one before the old one is removed
     private devices: Map<string, AstalBluetooth.Device> = new Map();
     private pairingTimers: Map<string, Timer> = new Map();
+    // per address: the action running right now, and the last failure
+    // (kept apart from the rows, which get rebuilt)
+    private pending: Map<string, PendingAction> = new Map();
+    private errors: Map<string, { text: string, detail: string, error: boolean }> = new Map();
+    private errorTimers: Map<string, Timer> = new Map();
     private scanning: boolean = false
 
     private static readonly PAIRINGTIMEOUT = 30_000;
+    private static readonly ERRORTIMEOUT = 8_000;
 
     constructor() {
         super({ orientation: Gtk.Orientation.VERTICAL, spacing: 8 });
@@ -144,6 +183,8 @@ export class BluetoothDevices extends Gtk.Box {
         }
         this.forgetDevice(device.address);
         this.clearPairingTimer(device.address);
+        this.clearError(device.address);
+        this.pending.delete(device.address);
     }
 
     // disconnects the handlers of the listed device and drops its row
@@ -160,9 +201,13 @@ export class BluetoothDevices extends Gtk.Box {
     // a freshly paired device gets trusted and connected right away
     private onPairedChanged(device: AstalBluetooth.Device) {
         this.clearPairingTimer(device.address);
+        if (this.pending.get(device.address) === "pair") {
+            this.pending.delete(device.address);
+        }
         if (device.paired) {
+            this.clearError(device.address);
             device.set_trusted(true);
-            device.connect_device().catch(err => print("connecting", device.alias, "failed:", err));
+            this.run(device, "connect");
         }
         this.placeDevice(device);
     }
@@ -196,13 +241,21 @@ export class BluetoothDevices extends Gtk.Box {
 
     private createDeviceRow(device: AstalBluetooth.Device, paired: boolean): DeviceRow {
         const box = new Gtk.Box({ spacing: 6, cssClasses: ["qs-row"] });
-        box.append(new Gtk.Label({
+        const name = new Gtk.Box({ orientation: Gtk.Orientation.VERTICAL, hexpand: true, valign: Gtk.Align.CENTER });
+        name.append(new Gtk.Label({
             label: device.alias,
             tooltipText: device.alias,
             ellipsize: Pango.EllipsizeMode.END,
-            hexpand: true,
             xalign: 0,
         }));
+        const status = new Gtk.Label({
+            xalign: 0,
+            visible: false,
+            ellipsize: Pango.EllipsizeMode.END,
+            cssClasses: ["qs-value"],
+        });
+        name.append(status);
+        box.append(name);
         const actionButton = new Gtk.Button({ cssClasses: ["qs-pill"], valign: Gtk.Align.CENTER });
         const removeButton = iconButton("󰆴", paired ? "Forget device" : "Remove from list");
 
@@ -218,7 +271,7 @@ export class BluetoothDevices extends Gtk.Box {
 
         box.append(actionButton);
         box.append(removeButton);
-        return { box, actionButton, paired };
+        return { box, actionButton, status, paired };
     }
 
     // syncs the row with the device state
@@ -227,14 +280,45 @@ export class BluetoothDevices extends Gtk.Box {
         if (!row) {
             return;
         }
+        const pending = this.pending.get(device.address);
+        const error = this.errors.get(device.address);
         let busy: boolean;
+        let label: string;
+        // a click on a running connect or pairing cancels it
+        let cancellable = false;
         if (row.paired) {
-            row.actionButton.set_label(device.connected ? "Disconnect" : "Connect");
-            busy = device.connecting;
+            busy = pending !== undefined || device.connecting;
+            if (pending === "cancel") {
+                label = "Cancelling…";
+            } else if (pending === "disconnect") {
+                label = "Disconnecting…";
+            } else if (busy) {
+                label = "Connecting…";
+                cancellable = true;
+            } else if (device.connected) {
+                label = "Disconnect";
+            } else {
+                label = error?.error ? "Retry" : "Connect";
+            }
         } else {
-            row.actionButton.set_label("Pair");
-            busy = this.pairingTimers.has(device.address);
+            busy = pending === "pair" || pending === "cancel";
+            label = pending === "cancel" ? "Cancelling…" : busy ? "Pairing…" : error?.error ? "Retry" : "Pair";
+            cancellable = pending === "pair";
         }
+        row.actionButton.set_label(label);
+        row.actionButton.set_tooltip_text(cancellable ? "Click to cancel" : null);
+
+        // the line under the name: a failure wins over the plain state
+        const statusText = error?.text ?? (device.connected && !busy ? "Connected" : "");
+        row.status.set_label(statusText);
+        row.status.set_tooltip_text(error?.detail ?? null);
+        row.status.set_visible(statusText !== "");
+        if (error?.error) {
+            row.status.add_css_class("bt-error");
+        } else {
+            row.status.remove_css_class("bt-error");
+        }
+
         if (device.connected) {
             row.box.add_css_class("qs-row-active");
         } else {
@@ -248,34 +332,143 @@ export class BluetoothDevices extends Gtk.Box {
     }
 
     private toggleConnection(device: AstalBluetooth.Device) {
-        if (device.connecting) {
+        const pending = this.pending.get(device.address);
+        if (pending === "connect" || (pending === undefined && device.connecting)) {
+            this.cancelConnect(device);
             return;
         }
-        const action = device.connected ? device.disconnect_device() : device.connect_device();
-        action.catch(err => print("toggling connection of", device.alias, "failed:", err));
+        if (pending !== undefined) {
+            return;
+        }
+        this.run(device, device.connected ? "disconnect" : "connect");
+    }
+
+    // bluez has no call to cancel a connect: a disconnect aborts it, and the
+    // connect then fails with br-connection-canceled
+    private cancelConnect(device: AstalBluetooth.Device) {
+        const address = device.address;
+        this.pending.set(address, "cancel");
+        this.updateDeviceRow(device);
+        let call: Promise<void>;
+        try {
+            call = device.disconnect_device();
+        } catch (err) {
+            call = Promise.reject(err);
+        }
+        call.catch(err => {
+            print("cancelling the connect of", device.alias, "failed:", err);
+        }).finally(() => {
+            if (this.pending.get(address) === "cancel") {
+                this.pending.delete(address);
+            }
+            this.showError(address, "Cancelled", "", false);
+            this.updateDeviceRow(this.devices.get(address) ?? device);
+        });
+    }
+
+    // connects or disconnects, showing progress and any failure in the row
+    private run(device: AstalBluetooth.Device, action: "connect" | "disconnect") {
+        const address = device.address;
+        if (this.pending.has(address)) {
+            return;
+        }
+        this.clearError(address);
+        this.pending.set(address, action);
+        this.updateDeviceRow(device);
+
+        let call: Promise<void>;
+        try {
+            call = action === "connect" ? device.connect_device() : device.disconnect_device();
+        } catch (err) {
+            call = Promise.reject(err);
+        }
+        call.then(() => {
+            if (this.pending.get(address) === action) {
+                this.pending.delete(address);
+            }
+        }).catch(err => {
+            // cancelled from the row: cancelConnect reports it once the
+            // disconnect is through
+            if (this.pending.get(address) !== action) {
+                return;
+            }
+            this.pending.delete(address);
+            print(action, device.alias, "failed:", err);
+            this.showError(address, describeBluetoothError(err), String(err));
+        }).finally(() => {
+            // the device object may have been replaced in the meantime
+            this.updateDeviceRow(this.devices.get(address) ?? device);
+        });
     }
 
     private pairDevice(device: AstalBluetooth.Device) {
-        if (this.pairingTimers.has(device.address)) {
+        const address = device.address;
+        if (this.pending.get(address) === "pair") {
+            this.cancelPairing(device);
             return;
         }
+        if (this.pending.has(address)) {
+            return;
+        }
+        this.clearError(address);
         try {
             device.pair();
         } catch (err) {
             print("pairing", device.alias, "failed:", err);
+            this.showError(address, describeBluetoothError(err), String(err));
+            this.updateDeviceRow(device);
             return;
         }
+        this.pending.set(address, "pair");
         // stop the busy animation if pairing never completes
-        this.pairingTimers.set(device.address, timeout(BluetoothDevices.PAIRINGTIMEOUT, () => {
-            this.pairingTimers.delete(device.address);
-            this.updateDeviceRow(device);
+        this.pairingTimers.set(address, timeout(BluetoothDevices.PAIRINGTIMEOUT, () => {
+            this.pairingTimers.delete(address);
+            if (this.pending.get(address) === "pair") {
+                this.pending.delete(address);
+                this.showError(address, "Pairing timed out", "");
+            }
+            this.updateDeviceRow(this.devices.get(address) ?? device);
         }));
+        this.updateDeviceRow(device);
+    }
+
+    private cancelPairing(device: AstalBluetooth.Device) {
+        const address = device.address;
+        this.clearPairingTimer(address);
+        this.pending.delete(address);
+        try {
+            device.cancel_pairing();
+            this.showError(address, "Cancelled", "", false);
+        } catch (err) {
+            print("cancelling the pairing of", device.alias, "failed:", err);
+            this.showError(address, describeBluetoothError(err), String(err));
+        }
         this.updateDeviceRow(device);
     }
 
     private clearPairingTimer(address: string) {
         this.pairingTimers.get(address)?.cancel();
         this.pairingTimers.delete(address);
+    }
+
+    // shows a failure (red) or a plain notice under the device name for a few seconds
+    private showError(address: string, text: string, detail: string, error: boolean = true) {
+        this.clearError(address);
+        this.errors.set(address, { text, detail: detail || text, error });
+        this.errorTimers.set(address, timeout(BluetoothDevices.ERRORTIMEOUT, () => {
+            this.errorTimers.delete(address);
+            this.errors.delete(address);
+            const device = this.devices.get(address);
+            if (device) {
+                this.updateDeviceRow(device);
+            }
+        }));
+    }
+
+    private clearError(address: string) {
+        this.errorTimers.get(address)?.cancel();
+        this.errorTimers.delete(address);
+        this.errors.delete(address);
     }
 }
 
