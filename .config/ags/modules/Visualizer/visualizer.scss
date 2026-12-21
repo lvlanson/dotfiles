@@ -20,15 +20,11 @@
   margin: variables.bar(variables.$glow-space) variables.bar(variables.$highlight-size);
   box-shadow: 0 0 variables.bar(variables.$glow-blur) variables.bar(variables.$highlight-size) variables.$highlight-color;
   opacity: 0;
-  transition: opacity 450ms ease-in-out, background-color variables.$animation-speed;
+  transition: opacity 450ms ease-in-out;
 }
 
 .visualizer-revealer>box.visualizer.visualizer-shown {
   opacity: 1;
-}
-
-.visualizer-revealer>box.visualizer:hover {
-  background-color: variables.$bg-hover-color;
 }
 
 // wider than an icon island, its height follows the text of the other islands

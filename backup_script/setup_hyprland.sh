@@ -99,7 +99,8 @@ flatpak=(org.telegram.desktop
     com.github.tchx84.Flatseal
     md.obsidian.Obsidian
     com.valvesoftware.Steam
-    com.rtosta.zapzap)
+    com.rtosta.zapzap
+    com.github.taiko2k.tauonmb)
 
 cargopkg=(rust_tree) # not in the repos
 
@@ -309,6 +310,38 @@ step_apps() {
     fi
 }
 
+# Tauon (music player, flatpak): its settings, keybinds and the Hyprland theme
+# from assets/tauon. Copied, not stowed: Tauon writes its config back when it
+# closes, and the flatpak only sees its own folder. A config that is already
+# there and differs is moved to the backup first. Library and playlists
+# (state.p) are not part of it.
+step_tauon() {
+    echo "== tauon settings"
+    local app=com.github.taiko2k.tauonmb
+    if ! flatpak info "$app" >/dev/null 2>&1; then
+        warn "tauon is not installed (flatpak step), its settings were skipped"
+        return
+    fi
+    if pgrep -f "$app" >/dev/null; then
+        warn "tauon was running: close it, then run: $0 tauon (it saves its own settings over these when it closes)"
+        return
+    fi
+    local src="$SCRIPT_DIR/assets/tauon"
+    local config="$HOME/.var/app/$app/config/TauonMusicBox"
+    local data="$HOME/.var/app/$app/data/TauonMusicBox"
+    local file
+    mkdir -p "$config" "$data/theme"
+    for file in tauon.conf input.txt; do
+        if [ -f "$config/$file" ] && ! cmp -s "$src/$file" "$config/$file"; then
+            mkdir -p "$BACKUP_DIR/tauon"
+            mv "$config/$file" "$BACKUP_DIR/tauon/$file"
+            echo "   moved existing $file to $BACKUP_DIR/tauon"
+        fi
+        install -Dm644 "$src/$file" "$config/$file"
+    done
+    install -Dm644 "$src/Hyprland.ttheme" "$data/theme/Hyprland.ttheme"
+}
+
 # login screen: pixie sddm theme with the avatar that hyprlock shows too
 step_sddm() {
     echo "== sddm"
@@ -332,7 +365,7 @@ step_sddm() {
 }
 
 # order matters: dotfiles before plugins (update-plugins.sh and the theme patch live in the dotfiles)
-STEPS=(system aur flatpak cargo dotfiles plugins services laptop zsh apps sddm)
+STEPS=(system aur flatpak cargo dotfiles plugins services laptop zsh apps tauon sddm)
 
 if [ "${1:-}" = "-v" ] || [ "${1:-}" = "--verbose" ]; then
     VERBOSE=1

@@ -1,0 +1,148 @@
+#Tauon Music Box theme file
+# Hyprland: the colors of the bar (ags/variables.scss) and the window glow
+# (hypr/modules/appearance.lua). Installed by setup_hyprland.sh (step tauon) into
+#   ~/.var/app/com.github.taiko2k.tauonmb/data/TauonMusicBox/theme/ (the flatpak)
+#
+#   surfaces     45,45,55   islands / popovers     58,58,72   tiles, hover
+#                30,30,38   main panel             24,24,31   side panels
+#   text         255,255,255                       196,202,214 muted
+#   accent       183,243,255 glow cyan             15,26,32   text on cyan
+#   critical     255,180,170
+
+#-Backgrounds-----
+
+45,45,55        top panel
+30,30,38        tracklist panel
+24,24,31        side panel
+45,45,55        bottom panel
+24,24,31        queue panel
+24,24,31        lyrics panel
+30,30,38        gallery background
+30,30,38        playlist background
+24,24,31        artist bio background
+30,30,38        visualizer bg
+45,45,55        column bar background
+45,45,55        window frame
+
+#-Playlist-------
+
+196,202,214     track line
+150,156,170     track time
+110,115,128     track index
+196,202,214     track artist
+150,156,170     track album
+150,156,170     album line
+
+183,243,255     track playing
+183,243,255     index playing
+220,248,255     artist playing
+220,248,255     album playing
+183,243,255     time playing
+
+255,180,170,150 track missing
+
+183,243,255,90  fav line
+183,243,255     star line playing
+58,58,72        folder line
+255,255,255     folder title
+
+183,243,255,22  playing highlight
+255,255,255,14  select highlight
+183,243,255     gallery highlight
+255,255,255     gallery title text
+196,202,214     gallery artist text
+
+#-Bottom panel------
+
+196,202,214,170 buttons off
+255,255,255     buttons over
+183,243,255     buttons active
+
+255,255,255     playing time
+255,255,255     bottom title
+
+183,243,255     seek bar
+183,243,255     volume bar
+255,255,255,35  seek bg
+255,255,255,35  volume bg
+90,90,105       scroll bar
+
+196,202,214,120 mode off
+255,255,255     mode over
+183,243,255     mode on
+
+#-Top panel---------
+
+183,243,255     tab active line
+15,26,32        tab active text
+196,202,214     tab text
+45,45,55        tab background
+58,58,72        tab over
+183,243,255     tab active background
+183,243,255     music vis
+196,202,214     menu button normal
+255,255,255     menu button hover
+196,202,214,170 corner button off
+183,243,255     corner button on
+
+#-Window buttons-----
+
+45,45,55        window buttons background
+58,58,72        window buttons on
+196,202,214     window buttons icon off
+255,255,255     window buttons icon over
+255,180,170     window button x on
+196,202,214     window button x off
+
+#-Menu-------------
+
+45,45,55        menu background
+58,58,72        menu highlight
+255,255,255     menu text
+110,115,128     menu disable
+196,202,214     menu icons
+183,243,255     menu border
+
+#-Side panel--------
+
+255,255,255     title info
+196,202,214     extra info
+24,24,31        art border
+196,202,214     artist bio text
+196,202,214     lyrics text
+183,243,255     active lyric
+183,243,255     link text
+
+#-Boxes / dialogs----
+
+45,45,55        box background
+58,58,72        box border
+58,58,72        box text border
+196,202,214     box text label
+255,255,255     box title text
+255,255,255     box text normal
+196,202,214     box sub text
+255,255,255     box input text
+58,58,72        box button background normal
+183,243,255     box button background highlight
+255,255,255     box button text normal
+15,26,32        box button text highlight
+90,90,105       box button border
+58,58,72        box thumb background
+45,45,55        message box bg
+255,255,255     message box text
+
+#-Misc--------------
+
+183,243,255     queue drag indicator
+183,243,255     pulse colour
+58,58,72        queue card background
+90,90,105       column grip
+196,202,214     column bar text
+
+#-Mini Mode---------
+
+30,30,38        mini bg
+183,243,255     mini border
+255,255,255     mini text 1
+196,202,214     mini text 2

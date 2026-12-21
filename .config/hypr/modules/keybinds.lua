@@ -21,6 +21,7 @@ hl.bind(mainMod .. " + O", hl.dsp.exec_cmd("flatpak run md.obsidian.Obsidian"), 
 hl.bind(mainMod .. " + A", hl.dsp.exec_cmd("~/.local/bin/omatunes"), desc("Apps: Music player"))
 hl.bind("CTRL + ALT + Delete", hl.dsp.exec_cmd("wezterm start btm"), desc("Apps: System monitor"))
 hl.bind(mainMod .. " + SHIFT + W", hl.dsp.exec_cmd("zapfast"), desc("Apps: Whatsapp"))
+hl.bind(mainMod .. " + T", hl.dsp.exec_cmd("flatpak run com.github.taiko2k.tauonmb"))
 -- screenshots: HyprCapture binds in plugins.lua
 hl.bind(mainMod .. " + W", hl.dsp.exec_cmd("waypaper --random > /dev/null 2>&1"), desc("Apps: Random wallpaper"))
 -- clipboard history (filled by cliphist, see autostart.lua), pick an entry to copy it again
@@ -168,7 +169,11 @@ hl.bind(
 	hl.dsp.exec_cmd("wpctl set-volume -l 1.4 @DEFAULT_AUDIO_SINK@ 2.5%-"),
 	desc("Media: Volume up / down", { repeating = true, locked = true })
 )
-hl.bind("XF86AudioMute", hl.dsp.exec_cmd("wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle"), desc("Media: Mute", { locked = true }))
+hl.bind(
+	"XF86AudioMute",
+	hl.dsp.exec_cmd("wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle"),
+	desc("Media: Mute", { locked = true })
+)
 hl.bind(
 	"XF86AudioMicMute",
 	hl.dsp.exec_cmd("wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle"),

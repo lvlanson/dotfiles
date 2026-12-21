@@ -1,7 +1,8 @@
 // Visualizer: a bar island with a live frequency spectrum of what the speakers
 // play (cava, through AstalCava). It only shows while sound is coming out and
-// fades out again after a short silence. Clicking it opens quick settings,
-// where the media controls are. SUPER + SHIFT + A switches it on / off.
+// fades out again after a short silence. Clicking it makes the bars flash,
+// a right click keeps that glow on (hyper glow) until the next right click.
+// SUPER + SHIFT + A switches the island on / off.
 //
 // cava only runs while some app has a playing audio stream (WirePlumber says
 // "running"), so it costs nothing while the computer is quiet. A running
@@ -15,7 +16,6 @@ import Graphene from "gi://Graphene?version=1.0";
 import Gsk from "gi://Gsk?version=4.0";
 import GObject from "gnim/gobject";
 import { getSettings, onSettingsChanged, updateSettings } from "../Settings/store";
-import { toggleQuickSettings } from "../QuickSettings/quicksettings";
 
 const BARS = 30;
 // a bar higher than this counts as sound
@@ -62,14 +62,78 @@ function barColor(peak: Gdk.RGBA, value: number): Gdk.RGBA {
     });
 }
 
+// a click lights every bar up: the flash starts above a full bar's glow
+// (FLASH_GLOW times it) and fades out over FLASH_MS
+const FLASH_GLOW = 2.2;
+const FLASH_MS = 700;
+// right click: hyper glow, the flash's full glow kept on until the next
+// right click; it fades in and out over HYPER_FADE_MS
+const HYPER_FADE_MS = 350;
+
 // the bars, drawn from the middle up and down; the widget's CSS color is the
 // color of a peak, quieter bars are dimmer, the loudest ones glow
 class Spectrum extends Gtk.Widget {
     private values: number[] = []
+    // monotonic time (µs) of the last click, 0 = no flash
+    private flashStart = 0
+    // hyper glow: on or off, and where its fade started (level and time)
+    private hyper = false
+    private hyperFrom = 0
+    private hyperChanged = 0
+    private tick = 0
 
     public setValues(values: number[]) {
         this.values = values;
         this.queue_draw();
+    }
+
+    public flash() {
+        this.flashStart = GLib.get_monotonic_time();
+        this.animate();
+    }
+
+    public setHyper(on: boolean) {
+        if (on === this.hyper) return;
+        this.hyperFrom = this.hyperLevel();
+        this.hyperChanged = GLib.get_monotonic_time();
+        this.hyper = on;
+        this.animate();
+    }
+
+    // redraws every frame while the flash or a hyper fade runs, also when cava
+    // has gone quiet and sends no more values
+    private animate() {
+        if (this.tick) return;
+        this.tick = this.add_tick_callback(() => {
+            this.queue_draw();
+            if (this.flashAmount() > 0 || this.hyperFading()) return GLib.SOURCE_CONTINUE;
+            this.tick = 0;
+            this.flashStart = 0;
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
+    // 1 right after the click, down to 0 at FLASH_MS, falling fast at first
+    private flashAmount(): number {
+        if (this.flashStart === 0) return 0;
+        const t = (GLib.get_monotonic_time() - this.flashStart) / 1000 / FLASH_MS;
+        return t >= 1 ? 0 : Math.pow(1 - t, 2);
+    }
+
+    private hyperProgress(): number {
+        return Math.min(1, (GLib.get_monotonic_time() - this.hyperChanged) / 1000 / HYPER_FADE_MS);
+    }
+
+    private hyperFading(): boolean {
+        return this.hyperProgress() < 1;
+    }
+
+    // 0..1, eased from where the last fade started to on (1) or off (0)
+    private hyperLevel(): number {
+        const t = this.hyperProgress();
+        const eased = t * t * (3 - 2 * t);
+        const target = this.hyper ? 1 : 0;
+        return this.hyperFrom + (target - this.hyperFrom) * eased;
     }
 
     vfunc_snapshot(snapshot: Gtk.Snapshot) {
@@ -82,6 +146,8 @@ class Spectrum extends Gtk.Widget {
         const radius = barWidth / 2;
         // the CSS color (the highlight color) is the color of a peak
         const peak = this.get_color();
+        // a click's flash, or the hyper glow while it is on
+        const flash = Math.max(this.flashAmount(), this.hyperLevel());
         for (let i = 0; i < count; i++) {
             const value = Math.min(1, Math.max(0, this.values[i]));
             // a dot even when quiet, so the island doesn't look empty
@@ -94,13 +160,15 @@ class Spectrum extends Gtk.Widget {
             );
             const rounded = new Gsk.RoundedRect().init_from_rect(rect, radius);
             // quiet bars are a dim grey-blue, they light up as they get higher
-            const color = barColor(peak, value);
-            // a glow on the high bars, growing exponentially to the top
-            const glow = glowAmount(value);
+            // (all of them while a click flashes)
+            const color = barColor(peak, Math.max(value, flash));
+            // a glow on the high bars, growing exponentially to the top; a
+            // click adds a glow stronger than a full bar's to every bar
+            const glow = glowAmount(value) + flash * FLASH_GLOW;
             if (glow > 0.005) {
                 const glowColor = peak.copy();
                 // the color comes up faster than the size, so the start is soft but visible
-                glowColor.alpha = peak.alpha * Math.min(1, 0.35 + 0.65 * Math.sqrt(glow));
+                glowColor.alpha = peak.alpha * Math.min(1, 0.35 + 0.65 * Math.sqrt(Math.min(1, glow)));
                 snapshot.append_outset_shadow(rounded, glowColor, 0, 0, barWidth * GLOW_SPREAD * glow, barWidth * GLOW_BLUR * glow);
             }
             snapshot.push_rounded_clip(rounded);
@@ -124,7 +192,8 @@ export function toggleVisualizer() {
 // visualizer.scss), the box inside it is the island.
 export default class Visualizer extends Gtk.Revealer {
     private cava = AstalCava.get_default()!
-    private island = new Gtk.Box({ cssClasses: ["visualizer", "hoverable"] })
+    // no "hoverable": the island doesn't light up under the mouse, a click flashes the bars
+    private island = new Gtk.Box({ cssClasses: ["visualizer"] })
     private spectrum = new Spectrum({ cssClasses: ["visualizer-spectrum"] })
     private streamHandlers = new Map<AstalWp.Stream, number>()
     private playing = false
@@ -141,11 +210,19 @@ export default class Visualizer extends Gtk.Revealer {
             revealChild: false,
         });
         this.island.append(this.spectrum);
-        this.island.set_tooltip_text("Media controls");
         this.set_child(this.island);
 
-        const click = new Gtk.GestureClick();
-        click.connect("released", () => toggleQuickSettings());
+        // left click flashes the bars, right click switches the hyper glow on /
+        // off. (Not ctrl + click: the bar never has the keyboard focus, so it
+        // isn't told which modifier keys are held and sees a plain click.)
+        const click = new Gtk.GestureClick({ button: 0 });
+        click.connect("pressed", () => {
+            if (click.get_current_button() === Gdk.BUTTON_SECONDARY) {
+                updateSettings({ visualizerHyper: !getSettings().visualizerHyper });
+            } else if (click.get_current_button() === Gdk.BUTTON_PRIMARY) {
+                this.spectrum.flash();
+            }
+        });
         this.island.add_controller(click);
 
         this.cava.set_active(false);
@@ -167,9 +244,11 @@ export default class Visualizer extends Gtk.Revealer {
         audio.connect("stream-added", (_a, stream: AstalWp.Stream) => this.watchStream(stream));
         audio.connect("stream-removed", (_a, stream: AstalWp.Stream) => this.unwatchStream(stream));
         for (const stream of audio.get_streams() ?? []) this.watchStream(stream);
-        onSettingsChanged((_settings, changed) => {
+        onSettingsChanged((settings, changed) => {
             if (changed.includes("visualizer")) this.syncStreams();
+            if (changed.includes("visualizerHyper")) this.spectrum.setHyper(settings.visualizerHyper);
         });
+        this.spectrum.setHyper(getSettings().visualizerHyper);
         this.syncStreams();
     }
 

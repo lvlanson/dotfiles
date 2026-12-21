@@ -16,6 +16,7 @@ export interface Settings {
     lowBatteryWarning: boolean
     barScale: number            // size of the bar, 1 = the original size
     visualizer: boolean         // the spectrum island (SUPER + SHIFT + A)
+    visualizerHyper: boolean    // its bars always glow (right click on it)
     // quick settings
     showWifi: boolean
     // touchpad
@@ -40,6 +41,7 @@ const DEFAULTS: Settings = {
     lowBatteryWarning: true,
     barScale: 1,
     visualizer: true,
+    visualizerHyper: false,
     showWifi: true,
     tapToClick: true,
     naturalScroll: false,
