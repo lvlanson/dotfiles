@@ -1,0 +1,39 @@
+@use "../../variables";
+
+// see visualizer.ts: the revealer opens and closes the width, the island in
+// it fades. The revealer is a direct child of the bar's end box, so it would
+// get the island look of bar.scss: undo that here, the box inside is the island.
+.centerbox>box>revealer.visualizer-revealer {
+  background: none;
+  padding: 0;
+  margin: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+// the same look as the other islands (bar.scss: ISLANDS and .end>box); the
+// margins leave room for the glow inside the revealer, which clips while it moves
+.visualizer-revealer>box.visualizer {
+  background-color: variables.$bg-color;
+  padding: variables.bar(5px) variables.bar(18px);
+  border-radius: variables.bar(14px);
+  margin: variables.bar(variables.$glow-space) variables.bar(variables.$highlight-size);
+  box-shadow: 0 0 variables.bar(variables.$glow-blur) variables.bar(variables.$highlight-size) variables.$highlight-color;
+  opacity: 0;
+  transition: opacity 450ms ease-in-out, background-color variables.$animation-speed;
+}
+
+.visualizer-revealer>box.visualizer.visualizer-shown {
+  opacity: 1;
+}
+
+.visualizer-revealer>box.visualizer:hover {
+  background-color: variables.$bg-hover-color;
+}
+
+// wider than an icon island, its height follows the text of the other islands
+.visualizer-spectrum {
+  min-width: variables.bar(110px);
+  min-height: variables.bar(18px);
+  color: variables.$highlight-color;
+}

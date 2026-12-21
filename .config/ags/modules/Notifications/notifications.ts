@@ -42,23 +42,85 @@ function filePath(path: string): string | null {
     return file && GLib.file_test(file, GLib.FileTest.EXISTS) ? file : null;
 }
 
-// the big picture of a notification: an image file or an icon name
-function imageWidget(n: Notifd.Notification): Gtk.Widget | null {
+const THUMB_SIZE = 48;
+const PREVIEW_MAX_HEIGHT = 180;
+
+// A Gtk.Picture asks for the full size of its image: a screenshot made the
+// card as big as the screen. These two ask for a fixed size instead.
+
+// a small square next to the text (avatars, app pictures), cropped to fill it
+class Thumbnail extends Gtk.Picture {
+    vfunc_measure(_orientation: Gtk.Orientation, _forSize: number): [number, number, number, number] {
+        return [THUMB_SIZE, THUMB_SIZE, -1, -1];
+    }
+}
+
+GObject.registerClass({ GTypeName: "NotificationThumbnail" }, Thumbnail);
+
+// a preview under the text (screenshots, photos): as wide as the card, as high
+// as the image's proportions give, but at most PREVIEW_MAX_HEIGHT (cropped then)
+class Preview extends Gtk.Picture {
+    vfunc_get_request_mode(): Gtk.SizeRequestMode {
+        return Gtk.SizeRequestMode.HEIGHT_FOR_WIDTH;
+    }
+
+    vfunc_measure(orientation: Gtk.Orientation, forSize: number): [number, number, number, number] {
+        if (orientation === Gtk.Orientation.HORIZONTAL) return [0, 0, -1, -1];
+        const paintable = this.get_paintable();
+        const ratio = paintable && paintable.get_intrinsic_width() > 0
+            ? paintable.get_intrinsic_height() / paintable.get_intrinsic_width()
+            : 0.5;
+        const height = forSize > 0 ? Math.min(PREVIEW_MAX_HEIGHT, Math.round(forSize * ratio)) : PREVIEW_MAX_HEIGHT;
+        return [height, height, -1, -1];
+    }
+}
+
+GObject.registerClass({ GTypeName: "NotificationPreview" }, Preview);
+
+// big or clearly not square: a screenshot or a photo, shown under the text
+function isPreview(width: number, height: number): boolean {
+    if (width <= 0 || height <= 0) return false;
+    const ratio = width / height;
+    return Math.max(width, height) >= 400 || ratio > 1.3 || ratio < 0.77;
+}
+
+interface NotificationImage {
+    widget: Gtk.Widget
+    // "side": next to the text, "below": under it, across the card
+    placement: "side" | "below"
+}
+
+// the picture of a notification: an image file or an icon name
+function imageWidget(n: Notifd.Notification): NotificationImage | null {
     const image = n.get_image();
     const file = filePath(image);
     if (file) {
-        const picture = Gtk.Picture.new_for_filename(file);
+        let texture: Gdk.Texture | null = null;
+        try {
+            texture = Gdk.Texture.new_from_filename(file);
+        } catch (err) {
+            print("notifications: loading", file, "failed:", err);
+            return null;
+        }
+        const below = isPreview(texture.get_width(), texture.get_height());
+        const picture = below ? new Preview({ hexpand: true }) : new Thumbnail();
+        picture.set_paintable(texture);
         picture.set_content_fit(Gtk.ContentFit.COVER);
-        picture.set_can_shrink(true);
-        const frame = new Gtk.Box({ cssClasses: ["nt-image"], overflow: Gtk.Overflow.HIDDEN, valign: Gtk.Align.START });
-        frame.set_size_request(48, 48);
-        picture.set_hexpand(true);
+        const frame = new Gtk.Box({
+            cssClasses: ["nt-image", below ? "nt-image-preview" : "nt-image-thumb"],
+            overflow: Gtk.Overflow.HIDDEN,
+            valign: Gtk.Align.START,
+            hexpand: below,
+        });
         frame.append(picture);
-        return frame;
+        return { widget: frame, placement: below ? "below" : "side" };
     }
     // an icon name that is just the app icon is already in the header
     if (image && !appIconNames(n).includes(image) && iconTheme().has_icon(image)) {
-        return new Gtk.Image({ iconName: image, pixelSize: 40, valign: Gtk.Align.START, cssClasses: ["nt-image-icon"] });
+        return {
+            widget: new Gtk.Image({ iconName: image, pixelSize: 40, valign: Gtk.Align.START, cssClasses: ["nt-image-icon"] }),
+            placement: "side",
+        };
     }
     return null;
 }
@@ -134,7 +196,7 @@ function buildCard(n: Notifd.Notification, kind: "popup" | "panel", onClick: () 
 
     const content = new Gtk.Box({ spacing: 12 });
     const image = imageWidget(n);
-    if (image) content.append(image);
+    if (image?.placement === "side") content.append(image.widget);
     const text = new Gtk.Box({ orientation: Gtk.Orientation.VERTICAL, spacing: 3, hexpand: true });
     text.append(new Gtk.Label({
         label: n.get_summary(),
@@ -161,6 +223,7 @@ function buildCard(n: Notifd.Notification, kind: "popup" | "panel", onClick: () 
     }
     content.append(text);
     card.append(content);
+    if (image?.placement === "below") card.append(image.widget);
 
     const actions = n.get_actions().filter(action => action.get_id() !== "default");
     if (actions.length > 0) {

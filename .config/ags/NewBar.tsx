@@ -15,6 +15,7 @@ import Caffeine from "./modules/Caffeine/caffeine";
 import Notifications from "./modules/Notifications/notifications";
 import Layouts from "./modules/Layouts/layouts";
 import Battery from "./modules/Battery/battery";
+import Visualizer from "./modules/Visualizer/visualizer";
 
 export default function Bar({ gdkmonitor }: { gdkmonitor: Gdk.Monitor | Accessor<Gdk.Monitor> }) {
   let win: Astal.Window
@@ -41,6 +42,7 @@ export default function Bar({ gdkmonitor }: { gdkmonitor: Gdk.Monitor | Accessor
           <Workspaces />
         </box>
         <box $type="end" class="end">
+          <Visualizer />
           <MusicDownloader />
           <SystemMonitor />
           <Caffeine />

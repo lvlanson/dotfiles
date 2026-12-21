@@ -157,6 +157,7 @@ hl.bind("XF86AudioPlay", hl.dsp.exec_cmd("playerctl play-pause"), desc("Media: P
 hl.bind("XF86AudioNext", hl.dsp.exec_cmd("playerctl next"), desc("Media: Next track", { locked = true }))
 hl.bind("XF86AudioPrev", hl.dsp.exec_cmd("playerctl previous"), desc("Media: Previous track", { locked = true }))
 hl.bind("XF86AudioStop", hl.dsp.exec_cmd("playerctl stop"), desc("Media: Stop", { locked = true }))
+hl.bind(mainMod .. " + SHIFT + A", hl.dsp.exec_cmd("ags request visualizer"), desc("Media: Show / hide the visualizer"))
 hl.bind(
 	"XF86AudioRaiseVolume",
 	hl.dsp.exec_cmd("wpctl set-volume -l 1.4 @DEFAULT_AUDIO_SINK@ 2.5%+"),

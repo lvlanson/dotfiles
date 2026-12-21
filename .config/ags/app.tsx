@@ -19,6 +19,7 @@ import { execAsync } from "ags/process"
 import AstalHyprland from "gi://AstalHyprland"
 import { Gtk } from "ags/gtk4"
 import { startBarScale } from "./modules/barScale"
+import { toggleVisualizer } from "./modules/Visualizer/visualizer"
 
 // OSD and dim overlay for every monitor. Monitors come and go (a screen that
 // sleeps or a TV that is switched off counts as unplugged and comes back as a
@@ -80,6 +81,12 @@ app.start({
       res("ok")
       return
     }
+    // `ags request visualizer`: the spectrum island on / off (SUPER + SHIFT + A)
+    if (command === "visualizer") {
+      toggleVisualizer()
+      res("ok")
+      return
+    }
     if (command === "layouts") {
       toggleLayouts()
       res("ok")
@@ -119,7 +126,7 @@ app.start({
       return
     }
     if (command !== "dim" || (state !== "on" && state !== "off")) {
-      res("usage: dim on|off | keybinds | layouts | layout-editor | main <output> | osd brightness | settings | quicksettings [wifi] | power shutdown|reboot|logout")
+      res("usage: dim on|off | keybinds | layouts | visualizer | layout-editor | main <output> | osd brightness | settings | quicksettings [wifi] | power shutdown|reboot|logout")
       return
     }
     dimmed = state === "on"

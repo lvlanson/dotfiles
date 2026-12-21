@@ -1,5 +1,6 @@
 // Quick settings: bar island showing bluetooth and volume, and a panel with
-// power buttons, tiles (bluetooth, lights, microphone) and volume sliders.
+// power buttons, tiles (bluetooth, lights, microphone), volume sliders and
+// the media players (modules/Media).
 // Tiles with a chevron and the device pills open a sub-page inside the panel.
 import { Gtk } from "ags/gtk4";
 import { execAsync } from "ags/process";
@@ -15,6 +16,7 @@ import { HueMenu } from "../Hue/hue";
 import { AudioDevices, BluetoothDevices, audioNames, endpointName } from "./devices";
 import { network, strengthIcon, WIFI_OFF, wifiDevice, WifiNetworks } from "./wifi";
 import { getSettings, onSettingsChanged } from "../Settings/store";
+import { MediaPlayers } from "../Media/media";
 
 const bluetooth = AstalBluetooth.get_default();
 const audio = AstalWp.get_default()!.get_audio()!;
@@ -23,6 +25,8 @@ const audio = AstalWp.get_default()!.get_audio()!;
 const HOLD_TIME = 1000;
 
 const LOCK_CMD = "ln -sfr \"$(awww query | sed 's|.*image:||' | sort -u | head -n 1 | tr -d '\\n\\r ')\" ~/.config/wallpaper/current_wp.jpg; pidof hyprlock || hyprlock";
+
+const VOLUME_ICONS = ["󰝟", "󰕿", "󰖀", "󰕾"];
 
 function volumeIcon(volume: number, mute: boolean): string {
     if (mute) return "󰝟";
@@ -33,6 +37,16 @@ function volumeIcon(volume: number, mute: boolean): string {
 
 function percent(value: number): string {
     return `${Math.round(value * 100)}%`;
+}
+
+// the island's level in tabular digits (all as wide as each other): the
+// number doesn't shift sideways when one digit changes, 41% -> 45%
+function islandPercent(value: number): string {
+    return tabular(percent(value));
+}
+
+function tabular(text: string): string {
+    return `<span font_features="tnum">${text}</span>`;
 }
 
 // a tile: icon, title and state line; "on" lights it up
@@ -181,6 +195,12 @@ export default class QuickSettings extends Island {
         this.islandLabel.set_visible(false);
         this.islandParts = new Gtk.Box({ cssClasses: ["qs-island"] });
         for (const part of [this.islandWifi, this.islandBt, this.islandVolume, this.islandPercent]) this.islandParts.append(part);
+        // the same width at any volume: the icon as wide as its widest glyph
+        // (the speaker stays put, its waves grow to the right), the level as
+        // wide as "100%" with the number on the right
+        this.islandVolume.reserve(VOLUME_ICONS, "start");
+        this.islandPercent.set_use_markup(true);
+        this.islandPercent.reserve([tabular("100%")], "end");
         this.append(this.islandParts);
         this.popover!.set_halign(Gtk.Align.END);
         this.popoverBox!.add_css_class("qs-panel");
@@ -336,6 +356,9 @@ export default class QuickSettings extends Island {
         micRow.append(this.microphone.pill);
         sliders.append(micRow);
         page.append(sliders);
+
+        // media players, hidden while none is open
+        page.append(new MediaPlayers());
         return page;
     }
 
@@ -451,7 +474,7 @@ export default class QuickSettings extends Island {
         this.islandBt.set_label(bt);
         this.islandBt.set_visible(bt !== "");
         this.islandVolume.set_label(volumeIcon(volume, mute));
-        this.islandPercent.set_label(percent(volume));
+        this.islandPercent.set_label(islandPercent(volume));
     }
 }
 

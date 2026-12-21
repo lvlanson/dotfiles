@@ -15,6 +15,7 @@ export interface Settings {
     batteryPercent: boolean
     lowBatteryWarning: boolean
     barScale: number            // size of the bar, 1 = the original size
+    visualizer: boolean         // the spectrum island (SUPER + SHIFT + A)
     // quick settings
     showWifi: boolean
     // touchpad
@@ -38,6 +39,7 @@ const DEFAULTS: Settings = {
     batteryPercent: true,
     lowBatteryWarning: true,
     barScale: 1,
+    visualizer: true,
     showWifi: true,
     tapToClick: true,
     naturalScroll: false,
