@@ -82,11 +82,17 @@ nvim_packages=(neovim python-black python-isort stylua tree-sitter-cli
     unzip python        # mason unpacks its downloads, ruff / basedpyright are pip installs
     openssh)            # remote-nvim
 
-ags_aur=(aylurs-gtk-shell-git
-    libastal-4-git libastal-io-git
+# installed one by one in this order, dependencies first: paru does not find an
+# AUR dependency by what it provides (libastal-4-git needs `libastal-io`, which
+# only libastal-io-git provides), it fails with "could not find all required
+# packages" unless that package is already installed. aylurs-gtk-shell is the
+# `ags` command itself (bar, notifications, polkit prompt, OSD), it comes last.
+ags_aur=(libastal-io-git libastal-git libastal-4-git
+    quarrel-git     # needed by libastal-notifd-git and libastal-mpris-git
     libastal-hyprland-git libastal-wireplumber-git libastal-bluetooth-git
     libastal-tray-git libastal-notifd-git libastal-apps-git libastal-mpris-git
-    libastal-battery-git libastal-powerprofiles-git libastal-network-git)
+    libastal-battery-git libastal-powerprofiles-git libastal-network-git
+    aylurs-gtk-shell-git)
 
 aur_packages=(awww-git waypaper
     walker elephant elephant-providerlist elephant-desktopapplications
@@ -125,10 +131,19 @@ step_aur() {
         tmp=$(mktemp -d)
         # the prebuilt paru-bin, compiling paru takes minutes
         git clone https://aur.archlinux.org/paru-bin.git "$tmp/paru"
-        (cd "$tmp/paru" && makepkg -si --noconfirm)
+        # build only, then install with our own sudo: `makepkg -i` runs `sudo -k pacman`,
+        # and -k throws away the cached password, so it asked again where nobody sees it.
+        # Its dependencies (git, pacman) are already there from step_system.
+        (cd "$tmp/paru" && makepkg --noconfirm)
+        # paru-bin-<version>, not a paru-bin-debug package makepkg may build next to it
+        sudo pacman -U --noconfirm "$tmp"/paru/paru-bin-[0-9]*.pkg.tar.*
         rm -rf "$tmp"
     fi
     echo "== installing AUR packages"
+    # mullvad-vpn-bin checks its .deb against Mullvad's signing key, which paru
+    # does not import on its own ("unknown public key A26581F219C8314C")
+    curl -fsSL https://mullvad.net/media/mullvad-code-signing.asc | gpg --import ||
+        warn "importing Mullvad's signing key failed, mullvad-vpn-bin will not build"
     # one at a time, so a package that fails to build doesn't take the others with it
     local pkg failed=()
     for pkg in "${ags_aur[@]}" "${aur_packages[@]}"; do
