@@ -1,2 +1,5 @@
 # app data, never commit it. Add single files on purpose with: git add -f
 /.local/
+
+# browser profile: contains account tokens, never commit it
+/.config/vivaldi/
