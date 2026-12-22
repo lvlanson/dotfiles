@@ -203,6 +203,11 @@ hl.bind(mainMod .. " + CTRL + L", function()
 end, desc("System: Lock screen"))
 hl.bind(mainMod .. " + Escape", hl.dsp.exec_cmd("systemctl suspend"), desc("System: Suspend"))
 hl.bind(
+	mainMod .. " + F12",
+	hl.dsp.exec_cmd("~/.config/hypr/scripts/stream-display.sh wake"),
+	desc("System: Screens on while streaming a game", { locked = true })
+)
+hl.bind(
 	mainMod .. " + CTRL + Escape",
 	hl.dsp.exec_cmd("ags request power shutdown"),
 	desc("System: Shut down (asks first)")

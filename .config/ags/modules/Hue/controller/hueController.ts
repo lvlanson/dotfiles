@@ -193,7 +193,8 @@ export class HueService extends GObject.Object {
         // the bridge uses a self-signed certificate: trust it on first use and pin it,
         // every retry message needs the handler, otherwise the TLS handshake fails
         const createPairMessage = () => {
-            const message = this.createMessage("POST", address);
+            // all lower case, the bridge rejects "deviceType"
+            const message = this.createMessage("POST", address, { devicetype: this.deviceType });
             message.connect("accept-certificate", (_message, certificate, _) => {
                 if (this.configStore.config.certPam !== certificate.certificatePem) {
                     this.configStore.update("certPam", certificate.certificatePem);
@@ -212,10 +213,14 @@ export class HueService extends GObject.Object {
                 hueResponse = await this.pollKey(message);
                 break;
             } catch (err) {
+                hueResponse = { success: false, message: (err as Error).message };
                 message = createPairMessage();
                 // wait interval long for next polling
                 await sleep(interval);
             }
+        }
+        if (this.stopSignal) {
+            hueResponse = { success: false, message: "Pairing aborted" };
         }
         this.requestCancelled = true;
 
@@ -231,7 +236,12 @@ export class HueService extends GObject.Object {
     private async pollKey(message: Soup.Message): Promise<HueSetupResponse> {
         let response: Array<HuePairResponse> = await this.sendMessage(message);
         if ("error" in response[0]) {
-            throw new Error(response[0].error.description);
+            const { type, description } = response[0].error;
+            // 101: button not pressed yet, try again. Anything else won't change by waiting
+            if (Number(type) === 101) {
+                throw new Error(description);
+            }
+            return { success: false, message: description };
         }
         return { success: true, message: response[0].success.username };
     }
@@ -253,11 +263,11 @@ export class HueService extends GObject.Object {
     }
 
     // creating a message for sending to the bridge
-    private createMessage(type: RestType, address: string, body: Record<string, string | Object> = {}): Soup.Message {
+    private createMessage(type: RestType, address: string, body: Record<string, string | Object> | null = null): Soup.Message {
         const message = Soup.Message.new(type, address);
-        body.deviceType = this.deviceType;
-        const bodyJson = JSON.stringify(body)
-        message.set_request_body_from_bytes("application/json", new TextEncoder().encode(bodyJson));
+        if (body) {
+            message.set_request_body_from_bytes("application/json", new TextEncoder().encode(JSON.stringify(body)));
+        }
         return message;
     }
 

@@ -5,6 +5,7 @@
 #
 #   ./setup_hyprland.sh            run every step
 #   ./setup_hyprland.sh plugins    run only the given steps (names: see STEPS below)
+#   ./setup_hyprland.sh steam      optional, not part of a full run: Steam and game streaming
 #   ./setup_hyprland.sh -v ...     show the full output instead of a status line
 #
 # Asks for the sudo password once and keeps it alive until the script ends.
@@ -71,10 +72,8 @@ plugin_build=(cmake meson cpio pkgconf nlohmann-json openssl icu lua glib2
 cli_tools=(eza bat dust procs tealdeer skim ouch)
 
 packages=(nautilus thunar loupe showtime adw-gtk-theme bluetui sddm
-    gradia termscp qt6-declarative
-    discord         # SUPER + D runs `discord`, which the flatpak doesn't provide
-    gstreamer gst-plugins-base gst-plugins-good gst-plugin-gtk4 gst-plugins-bad-libs
-    gst-plugins-bad gst-plugins-ugly gst-libav)
+    termscp qt6-declarative discord gstreamer gst-plugins-base gst-plugins-good gst-plugin-gtk4 
+    gst-plugins-bad-libs gst-plugins-bad gst-plugins-ugly gst-libav gnome-disk-utility btrfs-progs)
 
 nvim_packages=(neovim python-black python-isort stylua tree-sitter-cli
     ripgrep pyright typescript-language-server fd fzf
@@ -105,11 +104,21 @@ flatpak=(org.telegram.desktop
     io.gitlab.adhami3310.Impression     # writes ISO images to USB sticks
     com.github.tchx84.Flatseal
     md.obsidian.Obsidian
-    com.valvesoftware.Steam
     com.rtosta.zapzap
     com.github.taiko2k.tauonmb)
 
 cargopkg=(rust_tree) # not in the repos
+
+# optional `steam` step, the graphics driver is added there. The native Steam, not
+# the flatpak: stream-display.sh and games.lua are only tested with this one.
+steam_packages=(steam           # brings steam-devices: controller permissions
+    ttf-liberation vulkan-tools
+    xorg-xrandr                 # games.lua: games open on the primary X11 monitor
+    libpulse python)            # stream-display.sh: pactl, reading hyprctl's json
+
+# drive with the Steam library, mounted by the `steam` step where it is plugged in
+GAMES_UUID=497ca50b-75ca-4c7a-ba5f-aad8aeda9f74
+GAMES_DIR=/mnt/games
 
 ###############
 #### STEPS ####
@@ -372,8 +381,69 @@ step_sddm() {
     sudo systemctl enable sddm.service
 }
 
+# optional: Steam, set up to stream games from this PC with Remote Play. The
+# Hyprland side (games.lua, stream-display.sh) comes with the dotfiles.
+# Left to do by hand in Steam:
+#   - this PC: log in, Settings > Storage: add /mnt/games/SteamLibrary
+#   - the PC that is streamed to: Settings > Remote Play > advanced client
+#     options: turn on PyroWave (no blocky dark areas, needs wired gigabit)
+#   - Cyberpunk 2077, launch options: %command% --launcher-skip
+step_steam() {
+    echo "== multilib repo (Steam is 32 bit)"
+    if ! grep -q '^\[multilib\]' /etc/pacman.conf; then
+        sudo sed -i '/^#\[multilib\]$/,/^#Include/ s/^#//' /etc/pacman.conf
+    fi
+
+    # name the driver: with --noconfirm pacman would take the first package that
+    # provides one, which may be for another graphics card
+    local drivers=() vendors
+    vendors=$(cat /sys/class/drm/card*/device/vendor)
+    [[ $vendors != *0x1002* ]] || drivers+=(vulkan-radeon lib32-vulkan-radeon)
+    [[ $vendors != *0x8086* ]] || drivers+=(vulkan-intel lib32-vulkan-intel)
+    [[ $vendors != *0x10de* ]] || drivers+=(nvidia-utils lib32-nvidia-utils)
+    if [ ${#drivers[@]} -eq 0 ]; then
+        echo "no AMD, Intel or NVIDIA graphics card found, install its lib32 Vulkan driver first" >&2
+        return 1
+    fi
+
+    echo "== installing Steam, drivers: ${drivers[*]}"
+    # -u too: a new repo without a full update would be a partial upgrade
+    sudo pacman -Syu --needed --noconfirm "${steam_packages[@]}" "${drivers[@]}"
+    if flatpak info com.valvesoftware.Steam >/dev/null 2>&1; then
+        warn "Steam is installed as a flatpak too, remove it with: flatpak uninstall com.valvesoftware.Steam"
+    fi
+
+    echo "== controller: let Steam create virtual gamepads (/dev/uinput)"
+    # the rule comes with steam-devices, this applies it without a reboot
+    sudo udevadm control --reload
+    if sudo modprobe uinput; then
+        sudo udevadm trigger --action=change /dev/uinput
+    else
+        warn "uinput could not be loaded (kernel just updated?), controllers work after a reboot"
+    fi
+
+    echo "== games drive"
+    if [ ! -e "/dev/disk/by-uuid/$GAMES_UUID" ]; then
+        echo "   not plugged in, skipping"
+    elif grep -q "^UUID=$GAMES_UUID[[:space:]]" /etc/fstab; then
+        echo "   already in /etc/fstab"
+    else
+        sudo cp /etc/fstab "/etc/fstab.bak-$(date +%Y%m%d-%H%M%S)"
+        # nofail: the PC still boots without the drive
+        printf '\nUUID=%s %s btrfs rw,noatime,compress=no,discard=async,nofail,x-systemd.device-timeout=10s 0 0\n' \
+            "$GAMES_UUID" "$GAMES_DIR" | sudo tee -a /etc/fstab >/dev/null
+        sudo mkdir -p "$GAMES_DIR"
+        sudo systemctl daemon-reload
+        sudo mount "$GAMES_DIR" || warn "mounting $GAMES_DIR failed (already mounted elsewhere?)"
+    fi
+
+    [ -e "$HOME/.config/hypr/scripts/stream-display.sh" ] ||
+        warn "the dotfiles are not linked yet, run: $0 dotfiles"
+}
+
 # order matters: dotfiles before plugins (update-plugins.sh and the theme patch live in the dotfiles)
 STEPS=(system aur flatpak cargo dotfiles plugins services laptop zsh apps tauon sddm)
+OPTIONAL_STEPS=(steam) # only run when named
 
 if [ "${1:-}" = "-v" ] || [ "${1:-}" = "--verbose" ]; then
     VERBOSE=1
@@ -384,7 +454,7 @@ if [ $# -eq 0 ]; then
 fi
 for step in "$@"; do
     if ! declare -F "step_$step" >/dev/null; then
-        echo "unknown step: $step (steps: ${STEPS[*]})" >&2
+        echo "unknown step: $step (steps: ${STEPS[*]}, optional: ${OPTIONAL_STEPS[*]})" >&2
         exit 1
     fi
 done
