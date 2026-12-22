@@ -1,0 +1,2 @@
+# app data, never commit it. Add single files on purpose with: git add -f
+/.local/

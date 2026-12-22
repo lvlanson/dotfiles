@@ -175,7 +175,7 @@ step_dotfiles() {
     local entry target
     for entry in "$DOTFILES"/.config/* "$DOTFILES"/.[!.]*; do
         case "$(basename "$entry")" in
-            .git | .gitignore | .stow-local-ignore | .config | backup_script | vivaldi | hypr.zip) continue ;;
+            .git | .gitignore | .stow-local-ignore | .config | .local | backup_script | vivaldi | hypr.zip) continue ;;
         esac
         target="$HOME/${entry#"$DOTFILES"/}"
         if [ -e "$target" ] && [ ! -L "$target" ]; then
@@ -184,7 +184,9 @@ step_dotfiles() {
             echo "   moved existing ${target#"$HOME"/} to $BACKUP_DIR"
         fi
     done
-    mkdir -p "$HOME/.config"
+    # ~/.local must be a real directory: stow would otherwise link all of it into
+    # the repo, and every app would write its data (keyrings, sessions) there
+    mkdir -p "$HOME/.config" "$HOME/.local/share/applications"
     (cd "$DOTFILES" && stow --restow --target="$HOME" .)
 }
 
