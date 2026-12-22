@@ -60,8 +60,8 @@ ags=(gtk4-layer-shell polkit libsoup3 vte4 dart-sass typescript npm
     bottom              # system monitor island
     yt-dlp ffmpeg       # music downloader
     avahi               # Hue menu finds the bridge over mDNS (avahi-daemon, see step_services)
-    libnotify           # notify-send (battery warning)
-    libastal-cava-git)  # audio visualizer
+    libnotify)          # notify-send (battery warning)
+
 # build dependencies of the Hyprland plugins (hyprexpo, HyprCapture)
 plugin_build=(cmake meson cpio pkgconf nlohmann-json openssl icu lua glib2
     qt6-base qt6-svg qt6-wayland layer-shell-qt libpulse fftw)
@@ -92,6 +92,7 @@ ags_aur=(libastal-io-git libastal-git libastal-4-git
     libastal-hyprland-git libastal-wireplumber-git libastal-bluetooth-git
     libastal-tray-git libastal-notifd-git libastal-apps-git libastal-mpris-git
     libastal-battery-git libastal-powerprofiles-git libastal-network-git
+    libcava libastal-cava-git   # audio visualizer
     aylurs-gtk-shell-git)
 
 aur_packages=(awww-git waypaper
