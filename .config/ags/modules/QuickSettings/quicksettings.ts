@@ -1,7 +1,7 @@
 // Quick settings: bar island showing bluetooth and volume, and a panel with
-// power buttons, tiles (bluetooth, lights, microphone), volume sliders and
+// power buttons, tiles (wifi, bluetooth, lights), volume sliders and
 // the media players (modules/Media).
-// Tiles with a chevron and the device pills open a sub-page inside the panel.
+// The tiles and the device names open a sub-page inside the panel.
 import { Gtk } from "ags/gtk4";
 import { execAsync } from "ags/process";
 import { timeout, Timer } from "ags/time";
@@ -27,6 +27,7 @@ const HOLD_TIME = 1000;
 const LOCK_CMD = "ln -sfr \"$(awww query | sed 's|.*image:||' | sort -u | head -n 1 | tr -d '\\n\\r ')\" ~/.config/wallpaper/current_wp.jpg; pidof hyprlock || hyprlock";
 
 const VOLUME_ICONS = ["󰝟", "󰕿", "󰖀", "󰕾"];
+const MIC_ICONS = ["󰍭", "󰍬"];
 
 function volumeIcon(volume: number, mute: boolean): string {
     if (mute) return "󰝟";
@@ -45,66 +46,87 @@ function islandPercent(value: number): string {
     return tabular(percent(value));
 }
 
-// a tile: icon, title and state line; "on" lights it up
+// a tile: icon, title and state line; "on" lights it up. A click opens its
+// page, the round icon (or a right click anywhere) switches it on or off
 class Tile {
-    public button: Gtk.Button
+    public widget: Gtk.Overlay
+    private button: Gtk.Button
+    private toggle: Gtk.Button
     private sub: Gtk.Label
 
-    constructor(icon: string, title: string, chevron: boolean) {
+    constructor(icon: string, private title: string, onOpen: () => void, onToggle: () => void) {
         this.button = new Gtk.Button({ cssClasses: ["qs-tile"], hexpand: true });
         const box = new Gtk.Box({ orientation: Gtk.Orientation.VERTICAL, spacing: 2 });
-        const top = new Gtk.Box();
-        top.append(new Gtk.Label({ label: icon, cssClasses: ["qs-tile-icon"], hexpand: true, xalign: 0 }));
-        if (chevron) {
-            top.append(new Gtk.Label({ label: "›", cssClasses: ["qs-chevron"] }));
-        }
+        // the icon button lies over this row, which keeps its height free
+        box.append(new Gtk.Label({ label: "›", halign: Gtk.Align.END, cssClasses: ["qs-chevron", "qs-tile-top"] }));
         this.sub = new Gtk.Label({ xalign: 0, ellipsize: Pango.EllipsizeMode.END, cssClasses: ["qs-tile-sub"] });
-        box.append(top);
         box.append(new Gtk.Label({ label: title, xalign: 0, cssClasses: ["qs-tile-title"] }));
         box.append(this.sub);
         this.button.set_child(box);
+        this.button.connect("clicked", onOpen);
+
+        // on top of the tile, not inside it: a button in a button would share its clicks and hover
+        this.toggle = iconButton(icon, { cssClasses: ["qs-tile-toggle"], halign: Gtk.Align.START, valign: Gtk.Align.START });
+        this.toggle.connect("clicked", onToggle);
+
+        this.widget = new Gtk.Overlay({ hexpand: true });
+        this.widget.set_child(this.button);
+        this.widget.add_overlay(this.toggle);
+        const rightClick = new Gtk.GestureClick({ button: 3 });
+        rightClick.connect("pressed", onToggle);
+        this.widget.add_controller(rightClick);
     }
 
     public update(on: boolean, sub: string) {
         this.sub.set_label(sub);
         this.sub.set_tooltip_text(sub);
+        this.toggle.set_tooltip_text(`Switch ${this.title} ${on ? "off" : "on"}`);
         if (on) {
+            this.widget.add_css_class("qs-lit");
             this.button.add_css_class("qs-tile-on");
         } else {
+            this.widget.remove_css_class("qs-lit");
             this.button.remove_css_class("qs-tile-on");
         }
     }
 }
 
-// a slider for the default speaker or microphone, follows default device changes
+// a card for the default speaker or microphone: the device's name, which opens
+// the device page, above its slider. Follows default device changes
 class EndpointSlider {
     public box: Gtk.Box
-    public pill: Gtk.Button
+    public device: Gtk.Button
     private icon: Gtk.Button & { icon: IconLabel }
     private scale: Gtk.Scale
     private value: Gtk.Label
-    private pillLabel: Gtk.Label
+    private deviceLabel: Gtk.Label
     private endpoint: AstalWp.Endpoint | null = null
     private handlers: Array<number> = []
     private updating: boolean = false
 
-    constructor(private kind: "speaker" | "microphone", private onChange: () => void) {
-        this.box = new Gtk.Box({ spacing: 10, cssClasses: ["qs-slider-row"] });
+    constructor(private kind: "speaker" | "microphone", private onChange?: () => void) {
+        this.box = new Gtk.Box({ orientation: Gtk.Orientation.VERTICAL, cssClasses: ["qs-channel"] });
+
+        this.deviceLabel = new Gtk.Label({ ellipsize: Pango.EllipsizeMode.END, hexpand: true, xalign: 0 });
+        this.device = new Gtk.Button({ cssClasses: ["qs-channel-device"] });
+        const deviceBox = new Gtk.Box({ spacing: 8 });
+        deviceBox.append(this.deviceLabel);
+        deviceBox.append(new Gtk.Label({ label: "›", cssClasses: ["qs-chevron"] }));
+        this.device.set_child(deviceBox);
+        this.box.append(this.device);
+
+        const row = new Gtk.Box({ spacing: 8 });
         this.icon = iconButton("", { cssClasses: ["qs-slider-icon"], tooltipText: "Mute" });
+        // starts at the left edge of the name above and stays put when its glyph changes
+        this.icon.icon.reserve(kind === "speaker" ? VOLUME_ICONS : MIC_ICONS, "start");
         this.scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 100, 1);
         this.scale.set_hexpand(true);
         this.scale.add_css_class("qs-scale");
-        this.value = new Gtk.Label({ cssClasses: ["qs-value"], widthChars: 4, xalign: 1 });
-        this.box.append(this.icon);
-        this.box.append(this.scale);
-        this.box.append(this.value);
-
-        this.pillLabel = new Gtk.Label({ ellipsize: Pango.EllipsizeMode.END, maxWidthChars: 30 });
-        this.pill = new Gtk.Button({ cssClasses: ["qs-pill"], halign: Gtk.Align.START });
-        const pillBox = new Gtk.Box({ spacing: 8 });
-        pillBox.append(this.pillLabel);
-        pillBox.append(new Gtk.Label({ label: "›", cssClasses: ["qs-chevron"] }));
-        this.pill.set_child(pillBox);
+        this.value = new Gtk.Label({ cssClasses: ["qs-value"], widthChars: 6, xalign: 1 });
+        row.append(this.icon);
+        row.append(this.scale);
+        row.append(this.value);
+        this.box.append(row);
 
         this.icon.connect("clicked", () => this.endpoint?.set_mute(!this.endpoint.get_mute()));
         this.scale.connect("value-changed", () => {
@@ -146,14 +168,17 @@ class EndpointSlider {
             this.updating = false;
         }
         this.icon.icon.set_label(this.kind === "speaker" ? volumeIcon(volume, mute) : (mute ? "󰍭" : "󰍬"));
-        this.value.set_label(percent(volume));
-        this.pillLabel.set_label(endpointName(endpoint));
+        this.icon.set_tooltip_text(mute ? "Unmute" : "Mute");
+        this.value.set_label(!endpoint ? "" : mute ? "Muted" : percent(volume));
+        const name = endpointName(endpoint);
+        this.deviceLabel.set_label(name);
+        this.device.set_tooltip_text(name);
         if (mute) {
             this.box.add_css_class("qs-muted");
         } else {
             this.box.remove_css_class("qs-muted");
         }
-        this.onChange();
+        this.onChange?.();
     }
 }
 
@@ -172,7 +197,6 @@ export default class QuickSettings extends Island {
     private wifiTile: Tile
     private wifiPage: WifiNetworks
     private lightsTile: Tile
-    private micTile: Tile
     private btDevices: BluetoothDevices
     private outputs: AudioDevices
     private inputs: AudioDevices
@@ -225,46 +249,32 @@ export default class QuickSettings extends Island {
         this.stack.add_named(this.subPage("Input", this.inputs), "input");
 
         // main page
-        this.wifiTile = new Tile("󰖩", "Wi-Fi", true);
-        this.btTile = new Tile("󰂯", "Bluetooth", true);
-        this.lightsTile = new Tile("󰌵", "Lights", true);
-        this.micTile = new Tile("󰍬", "Microphone", false);
-        this.speaker = new EndpointSlider("speaker", () => this.syncIsland());
-        this.microphone = new EndpointSlider("microphone", () => this.syncMicTile());
-        this.stack.add_named(this.mainPage(), "main");
-        this.stack.set_visible_child_name("main");
-
-        // tiles: the bluetooth tile opens its page, a right click switches bluetooth on or off
-        this.btTile.button.connect("clicked", () => {
-            this.btDevices.refresh();
-            this.stack.set_visible_child_name("bluetooth");
-        });
-        const btPower = new Gtk.GestureClick({ button: 3 });
-        btPower.connect("pressed", () => bluetooth.get_adapter()?.set_powered(!bluetooth.get_is_powered()));
-        this.btTile.button.add_controller(btPower);
-        this.btTile.button.set_tooltip_text("Right click: switch bluetooth on / off");
-        // the wifi tile opens its page, a right click switches wifi on or off
-        this.wifiTile.button.connect("clicked", () => {
+        this.wifiTile = new Tile("󰖩", "Wi-Fi", () => {
             this.wifiPage.open();
             this.stack.set_visible_child_name("wifi");
-        });
-        const wifiPower = new Gtk.GestureClick({ button: 3 });
-        wifiPower.connect("pressed", () => {
+        }, () => {
             const wifi = wifiDevice();
             wifi?.set_enabled(!wifi.get_enabled());
         });
-        this.wifiTile.button.add_controller(wifiPower);
-        this.wifiTile.button.set_tooltip_text("Right click: switch Wi-Fi on / off");
-        this.lightsTile.button.connect("clicked", () => {
+        this.btTile = new Tile("󰂯", "Bluetooth", () => {
+            this.btDevices.refresh();
+            this.stack.set_visible_child_name("bluetooth");
+        }, () => bluetooth.get_adapter()?.set_powered(!bluetooth.get_is_powered()));
+        const openLights = () => {
             this.hueMenu.refresh();
             this.stack.set_visible_child_name("lights");
+        };
+        // without a paired bridge there is nothing to switch: the page offers the pairing
+        this.lightsTile = new Tile("󰌵", "Lights", openLights, () => {
+            if (!this.hueMenu.togglePower()) openLights();
         });
-        this.micTile.button.connect("clicked", () => {
-            const mic = this.microphone.current;
-            mic?.set_mute(!mic.get_mute());
-        });
-        this.speaker.pill.connect("clicked", () => this.stack.set_visible_child_name("output"));
-        this.microphone.pill.connect("clicked", () => this.stack.set_visible_child_name("input"));
+        this.speaker = new EndpointSlider("speaker", () => this.syncIsland());
+        this.microphone = new EndpointSlider("microphone");
+        this.stack.add_named(this.mainPage(), "main");
+        this.stack.set_visible_child_name("main");
+
+        this.speaker.device.connect("clicked", () => this.stack.set_visible_child_name("output"));
+        this.microphone.device.connect("clicked", () => this.stack.set_visible_child_name("input"));
 
         // live state
         bluetooth.connect("notify::is-powered", () => this.syncBluetooth());
@@ -275,7 +285,6 @@ export default class QuickSettings extends Island {
         });
         this.lightsTile.update(false, "Loading…");
         this.syncBluetooth();
-        this.syncMicTile();
 
         // wifi: NetworkManager can come up after ags, the access point changes while roaming
         let boundWifi: unknown = null;
@@ -338,19 +347,14 @@ export default class QuickSettings extends Island {
         page.append(header);
 
         const tiles = new Gtk.Box({ spacing: 8, homogeneous: true });
-        tiles.append(this.wifiTile.button);
-        tiles.append(this.btTile.button);
-        tiles.append(this.lightsTile.button);
-        tiles.append(this.micTile.button);
+        tiles.append(this.wifiTile.widget);
+        tiles.append(this.btTile.widget);
+        tiles.append(this.lightsTile.widget);
         page.append(tiles);
 
         const sliders = new Gtk.Box({ orientation: Gtk.Orientation.VERTICAL, spacing: 8 });
         sliders.append(this.speaker.box);
-        sliders.append(this.speaker.pill);
-        const micRow = new Gtk.Box({ orientation: Gtk.Orientation.VERTICAL, spacing: 8, marginTop: 6 });
-        micRow.append(this.microphone.box);
-        micRow.append(this.microphone.pill);
-        sliders.append(micRow);
+        sliders.append(this.microphone.box);
         page.append(sliders);
 
         // media players, hidden while none is open
@@ -432,7 +436,7 @@ export default class QuickSettings extends Island {
 
     private syncWifi() {
         const show = getSettings().showWifi;
-        this.wifiTile.button.set_visible(show);
+        this.wifiTile.widget.set_visible(show);
         const wifi = wifiDevice();
         let sub = "Unavailable";
         if (wifi) {
@@ -440,12 +444,6 @@ export default class QuickSettings extends Island {
         }
         this.wifiTile.update(wifi?.get_enabled() ?? false, sub);
         this.syncIsland();
-    }
-
-    private syncMicTile() {
-        const mic = this.microphone?.current;
-        const muted = mic?.get_mute() ?? true;
-        this.micTile?.update(!muted, mic ? (muted ? "Muted" : "Live") : "No device");
     }
 
     // island: bluetooth state, volume icon and level

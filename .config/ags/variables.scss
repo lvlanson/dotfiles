@@ -143,13 +143,17 @@ $animation-speed: 0.1s;
 
 // a level slider: highlight-colored level on a dark trough, white knob
 @mixin scale {
+  // no borders: the theme outlines the level in its own blue
   trough {
     min-height: 8px;
+    border: none;
     border-radius: 999px;
     background-color: $tile-bg;
   }
 
   highlight {
+    margin: 0;
+    border: none;
     border-radius: 999px;
     background-color: $highlight-color;
   }

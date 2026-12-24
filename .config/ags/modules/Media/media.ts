@@ -76,7 +76,7 @@ class PlayerCard extends Gtk.Box {
         this.coverStack.set_size_request(COVER_SIZE, COVER_SIZE);
         this.coverStack.set_valign(Gtk.Align.START);
         top.append(this.coverStack);
-        const side = new Gtk.Box({ orientation: Gtk.Orientation.VERTICAL, hexpand: true });
+        const side = new Gtk.Box({ orientation: Gtk.Orientation.VERTICAL, hexpand: true, spacing: 8 });
         const text = new Gtk.Box({ orientation: Gtk.Orientation.VERTICAL, spacing: 2, vexpand: true });
         text.append(this.source);
         text.append(this.title);
@@ -190,8 +190,7 @@ export class MediaPlayers extends Gtk.Box {
     private cards = new Map<AstalMpris.Player, { card: PlayerCard, statusHandler: number }>()
 
     constructor() {
-        super({ orientation: Gtk.Orientation.VERTICAL, spacing: 8 });
-        this.append(new Gtk.Label({ label: "Media", xalign: 0, cssClasses: ["qs-section"] }));
+        super({ orientation: Gtk.Orientation.VERTICAL });
         const scroll = new Gtk.ScrolledWindow({
             hscrollbarPolicy: Gtk.PolicyType.NEVER,
             propagateNaturalHeight: true,

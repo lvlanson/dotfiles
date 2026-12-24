@@ -78,6 +78,10 @@
 
 // the seek bar sits on the card, which has the trough's color: darker trough,
 // thinner than the volume sliders
+scale.media-seek {
+  padding: 10px 4px;
+}
+
 scale.media-seek trough {
   min-height: 4px;
   background-color: variables.$bg-color;

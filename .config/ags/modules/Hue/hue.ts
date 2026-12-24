@@ -26,6 +26,9 @@ export class HueMenu extends Gtk.Box {
     private pairingInactive: boolean = false
     private updatingWidgets: boolean = false
     private zoneControls: Record<string, HueZoneControl> = {}
+    // the zones togglePower() switched off, it switches the same ones on again
+    private lastOn: string[] = []
+    private switching: boolean = false
 
     constructor() {
         super({
@@ -103,6 +106,37 @@ export class HueMenu extends Gtk.Box {
             this.menuStack.set_visible_child_name(hueServiceStates.light);
         } else {
             this.menuStack.set_visible_child_name(hueServiceStates.discover);
+        }
+    }
+
+    // all lights off while any zone is on, otherwise the zones that were on
+    // before (or all of them) on again; the bridge's events update the widgets.
+    // false: no bridge is paired
+    public togglePower(): boolean {
+        if (!this.hueService.ready) return false;
+        if (this.switching) return true;
+        const zones = Object.values(this.hueService.zones);
+        const lit = zones.filter(zone => zone.on).map(zone => zone.name);
+        const on = lit.length === 0;
+        let targets = lit;
+        if (on) {
+            const last = zones.map(zone => zone.name).filter(name => this.lastOn.includes(name));
+            targets = last.length > 0 ? last : zones.map(zone => zone.name);
+        } else {
+            this.lastOn = lit;
+        }
+        this.switchZones(targets, on);
+        return true;
+    }
+
+    private async switchZones(names: string[], on: boolean) {
+        this.switching = true;
+        try {
+            for (const name of names) await this.hueService.setPower(on, name);
+        } catch (err) {
+            this.showError("Switching the lights", err as Error);
+        } finally {
+            this.switching = false;
         }
     }
 

@@ -67,8 +67,35 @@
   background-color: variables.$highlight-hover;
 }
 
-.qs-tile-icon {
+// as tall as the icon button lying over it
+.qs-tile-top {
+  min-height: 32px;
+}
+
+// the round icon in the tile's corner, switches it on or off
+.qs-tile-toggle {
+  all: unset;
+  min-width: 32px;
+  min-height: 32px;
+  // the tile's padding
+  margin: 10px 12px;
+  border-radius: 999px;
   font-size: 18px;
+  background-color: variables.$bg-color;
+  transition: background-color variables.$animation-speed, color variables.$animation-speed;
+}
+
+.qs-tile-toggle:hover {
+  background-color: variables.$bg-hover-color;
+}
+
+.qs-lit .qs-tile-toggle {
+  background-color: color.change(variables.$on-highlight-fg, $alpha: 0.12);
+  color: variables.$on-highlight-fg;
+}
+
+.qs-lit .qs-tile-toggle:hover {
+  background-color: color.change(variables.$on-highlight-fg, $alpha: 0.25);
 }
 
 .qs-tile-title {
@@ -88,20 +115,58 @@
   font-weight: bold;
 }
 
-// sliders
+// speaker and microphone: a card like the media players', the device's name
+// (opens the device page) above the slider
+.qs-channel {
+  padding: 0 12px 4px 12px;
+  border-radius: 14px;
+  background-color: variables.$tile-bg;
+}
+
+.qs-channel-device {
+  all: unset;
+  padding: 10px 0 2px 0;
+  font-size: 13px;
+  transition: color variables.$animation-speed;
+}
+
+.qs-channel-device .qs-chevron {
+  color: variables.$muted-fg;
+}
+
+.qs-channel-device:hover,
+.qs-channel-device:hover .qs-chevron {
+  color: variables.$highlight-color;
+}
+
 .qs-slider-icon {
   all: unset;
-  min-width: 28px;
   font-size: 18px;
+}
+
+// the same width for both, so the two sliders line up
+.qs-slider-icon label {
+  min-width: 22px;
 }
 
 .qs-value {
   font-size: 13px;
   color: variables.$muted-fg;
+  font-feature-settings: "tnum";
 }
 
 scale.qs-scale {
   @include variables.scale;
+}
+
+// on a card, which has the trough's color: darker trough. Without the theme's
+// wide side padding, so the slider fills the row between icon and level
+.qs-channel scale.qs-scale {
+  padding: 10px 4px;
+}
+
+.qs-channel scale.qs-scale trough {
+  background-color: variables.$bg-color;
 }
 
 .qs-muted scale.qs-scale highlight {
@@ -110,6 +175,11 @@ scale.qs-scale {
 
 .qs-muted .qs-slider-icon {
   color: variables.$muted-fg;
+}
+
+// "Muted" in place of the level
+.qs-muted .qs-value {
+  color: variables.$fg-color;
 }
 
 // pills and small buttons
