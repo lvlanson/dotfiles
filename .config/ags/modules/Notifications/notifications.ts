@@ -8,6 +8,9 @@
 // panel until it is closed there (or by the app). Transient notifications are
 // not kept. Critical ones stay on screen until closed and also show while
 // Do Not Disturb is on.
+//
+// While a game is streamed (Steam Remote Play) nothing pops up at all, not even
+// critical ones: a popup takes the focus away from the game. The panel lists them.
 import { Gdk, Gtk } from "ags/gtk4";
 import app from "ags/gtk4/app";
 import { timeout, Timer } from "ags/time";
@@ -31,6 +34,14 @@ const ICON_BELL = "󰂚";
 const ICON_BELL_DND = "󰂛";
 
 let notifd: Notifd.Notifd;
+
+// this virtual monitor exists exactly as long as a game is streamed, see
+// hypr/scripts/stream-display.sh
+const STREAM_MONITOR = "STREAM";
+
+function isStreaming(): boolean {
+    return AstalHyprland.get_default().get_monitors().some(monitor => monitor.get_name() === STREAM_MONITOR);
+}
 
 function iconTheme(): Gtk.IconTheme {
     return Gtk.IconTheme.get_for_display(Gdk.Display.get_default()!);
@@ -271,7 +282,7 @@ class Popups {
             const n = notifd.get_notification(id);
             if (!n) return;
             const critical = n.get_urgency() === Notifd.Urgency.CRITICAL;
-            if (notifd.get_dont_disturb() && !critical) {
+            if (isStreaming() || (notifd.get_dont_disturb() && !critical)) {
                 // nothing pops up, the panel still lists it; transient ones are dropped
                 if (n.get_transient()) n.expire();
                 return;
@@ -283,6 +294,11 @@ class Popups {
             }
         });
         notifd.connect("resolved", (_notifd, id: number) => this.remove(id));
+        // a stream starts: popups already on screen leave it
+        AstalHyprland.get_default().connect("monitor-added", () => {
+            if (!isStreaming()) return;
+            for (const id of [...this.popups.keys()]) this.hide(id);
+        });
     }
 
     private ensureWindow() {
@@ -435,6 +451,7 @@ export default class Notifications extends Island {
         notifd.connect("notified", () => this.sync());
         notifd.connect("resolved", () => this.sync());
         notifd.connect("notify::dont-disturb", () => this.sync());
+        AstalHyprland.get_default().connect("notify::monitors", () => this.sync());
         // the times ("5 min") are refreshed whenever the panel opens
         this.popover!.connect("show", () => this.sync());
         this.sync();
@@ -445,8 +462,9 @@ export default class Notifications extends Island {
         const notifications = notifd.get_notifications().sort((a, b) => b.get_time() - a.get_time());
         const count = notifications.length;
 
-        this.islandLabel.set_label(`${dnd ? ICON_BELL_DND : ICON_BELL}${count > 0 ? `  ${count}` : ""}`);
-        this.set_tooltip_text(dnd ? "Do Not Disturb is on" : `${count} notification${count === 1 ? "" : "s"}`);
+        const streaming = isStreaming();
+        this.islandLabel.set_label(`${dnd || streaming ? ICON_BELL_DND : ICON_BELL}${count > 0 ? `  ${count}` : ""}`);
+        this.set_tooltip_text(streaming ? "Muted while a game is streamed" : dnd ? "Do Not Disturb is on" : `${count} notification${count === 1 ? "" : "s"}`);
         this.dndButton.icon.set_label(dnd ? ICON_BELL_DND : ICON_BELL);
         this.dndButton.set_tooltip_text(dnd ? "Do Not Disturb: on" : "Do Not Disturb: off");
         if (dnd) {

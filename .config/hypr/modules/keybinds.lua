@@ -72,22 +72,30 @@ hl.bind(
 )
 hl.bind(
 	mainMod .. " + ALT + H",
-	hl.dsp.focus({ direction = "left" }),
+	function()
+		monitors.focus_direction("left")
+	end,
 	desc("Windows: Focus the one left / down / up / right")
 )
 hl.bind(
 	mainMod .. " + ALT + J",
-	hl.dsp.focus({ direction = "down" }),
+	function()
+		monitors.focus_direction("down")
+	end,
 	desc("Windows: Focus the one left / down / up / right")
 )
 hl.bind(
 	mainMod .. " + ALT + K",
-	hl.dsp.focus({ direction = "up" }),
+	function()
+		monitors.focus_direction("up")
+	end,
 	desc("Windows: Focus the one left / down / up / right")
 )
 hl.bind(
 	mainMod .. " + ALT + L",
-	hl.dsp.focus({ direction = "right" }),
+	function()
+		monitors.focus_direction("right")
+	end,
 	desc("Windows: Focus the one left / down / up / right")
 )
 
@@ -108,6 +116,12 @@ for slot = 1, monitors.workspaces_per_monitor do
 			hl.dispatch(hl.dsp.window.move({ workspace = id }))
 		end
 	end, desc("Workspaces: Move window to workspace"))
+end
+-- SUPER + ALT + 1-4     go to the monitor, counted from left to right
+for n = 1, 4 do
+	hl.bind(mainMod .. " + ALT + " .. n, function()
+		monitors.focus_monitor(n)
+	end, desc("Workspaces: Go to monitor (left to right)"))
 end
 -- scroll through the workspaces in use on the focused monitor
 hl.bind(

@@ -3,7 +3,7 @@
 // a download runs, the panel lists the latest downloads.
 import GObject from "gnim/gobject";
 import Island from "../island";
-import { iconButton } from "../iconLabel";
+import { iconButton, tabular } from "../iconLabel";
 import { Gtk } from "ags/gtk4";
 import Gio from "gi://Gio?version=2.0";
 import GLib from "gi://GLib?version=2.0";
@@ -41,6 +41,7 @@ export default class MusicDownloader extends Island {
 
     constructor() {
         super(ICON);
+        this.islandLabel.set_use_markup(true);
         this.popoverBox!.add_css_class("qs-panel");
         this.popoverBox!.set_spacing(14);
         this.setKeyboardFocus();
@@ -166,16 +167,18 @@ export default class MusicDownloader extends Island {
         switch (state) {
             case "downloading":
                 this.progressStage.set_label(`Downloading · ${Math.round(fraction * 100)}%`);
-                this.islandLabel.set_label(`${ICON}  ${Math.round(fraction * 100)}%`);
+                this.islandLabel.set_label(tabular(`${ICON}  ${Math.round(fraction * 100)}%`));
                 break;
             case "converting":
                 this.progressBar.set_fraction(1);
                 this.progressStage.set_label("Converting to mp3…");
-                this.islandLabel.set_label(`${ICON}  mp3`);
+                this.islandLabel.set_label(tabular(`${ICON}  mp3`));
                 break;
             default:
                 this.islandLabel.set_label(ICON);
         }
+        // one width for the whole download, the icon stays put on the left
+        this.islandLabel.reserve(this.running ? [tabular(`${ICON}  100%`), tabular(`${ICON}  mp3`)] : [], "start");
         if (this.running) {
             this.islandLabel.add_css_class("glow-color");
         } else {

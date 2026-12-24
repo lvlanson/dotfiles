@@ -76,6 +76,20 @@ local function connected_monitors()
     return hl.get_monitors() or {}
 end
 
+-- what a monitor is stored under: its description, or "name:<connector>" for
+-- monitors without one (virtual ones like STREAM)
+local function key_of(monitor)
+    if monitor.description and monitor.description ~= "" then
+        return monitor.description
+    end
+    return "name:" .. monitor.name
+end
+
+-- the same monitor in Hyprland's rule syntax
+local function selector_of(key)
+    return key:match("^name:(.+)$") or ("desc:" .. key)
+end
+
 local function save_state()
     os.execute("mkdir -p '" .. STATE_DIR .. "'")
     local file = io.open(STATE_FILE, "w")
@@ -146,7 +160,7 @@ end
 local function description_of(monitor_name)
     for _, monitor in ipairs(connected_monitors()) do
         if monitor.name == monitor_name then
-            return monitor.description
+            return key_of(monitor)
         end
     end
     return nil
@@ -167,7 +181,7 @@ end
 
 -- workspace id for slot (1 .. WORKSPACES_PER_MONITOR) on the given monitor (connector name)
 local function workspace_id(monitor_name, slot)
-    return block_of(description_of(monitor_name) or monitor_name) * WORKSPACE_BLOCK + slot
+    return block_of(description_of(monitor_name) or ("name:" .. monitor_name)) * WORKSPACE_BLOCK + slot
 end
 
 local function is_builtin(monitor)
@@ -178,7 +192,7 @@ end
 local function main_monitor()
     local monitors = connected_monitors()
     for _, monitor in ipairs(monitors) do
-        if monitor.description == main_description then
+        if key_of(monitor) == main_description then
             return monitor
         end
     end
@@ -191,25 +205,26 @@ local function main_monitor()
     return monitors[1]
 end
 
-local function layout_of(monitor)
-    local cfg = monitor_setup[monitor.description]
-    return picked_layouts[monitor.description] or (cfg and cfg.layout) or DEFAULT_LAYOUT
+local function layout_of(key)
+    local cfg = monitor_setup[key]
+    return picked_layouts[key] or (cfg and cfg.layout) or DEFAULT_LAYOUT
 end
 
--- the rules per monitor, replaced when its layout changes
+-- the rules per monitor (by key_of), replaced when its layout changes
 local rules = {}
 
-local function create_workspaces(monitor)
-    local layout = layout_of(monitor)
-    for _, rule in ipairs(rules[monitor.name] or {}) do
+local function create_workspaces(key)
+    local layout = layout_of(key)
+    local first = block_of(key) * WORKSPACE_BLOCK
+    for _, rule in ipairs(rules[key] or {}) do
         rule:set_enabled(false)
     end
-    rules[monitor.name] = {}
+    rules[key] = {}
 
     for slot = 1, WORKSPACES_PER_MONITOR do
-        table.insert(rules[monitor.name], hl.workspace_rule({
-            workspace = tostring(workspace_id(monitor.name, slot)),
-            monitor = monitor.name,
+        table.insert(rules[key], hl.workspace_rule({
+            workspace = tostring(first + slot),
+            monitor = selector_of(key),
             layout = layout,
             default = (slot == 1),
             -- every monitor shows its own 1 .. 9, the ids behind them stay unique
@@ -226,7 +241,7 @@ local function owner_of(id)
     end
     local index = (id - slot) / WORKSPACE_BLOCK
     for _, monitor in ipairs(connected_monitors()) do
-        if blocks[monitor.description] == index then
+        if blocks[key_of(monitor)] == index then
             return monitor.name, slot
         end
     end
@@ -282,9 +297,18 @@ local function repair_workspaces()
     end
 end
 
--- rules for every monitor currently connected...
-for _, monitor in ipairs(hl.get_monitors()) do
-    create_workspaces(monitor)
+-- Rules for every monitor seen before, connected or not: at boot this file runs
+-- before any monitor exists, and Hyprland picks a monitor's first workspace
+-- before "monitor.added" fires. Without a rule by then the second monitor
+-- starts on a stray id (10).
+for key in pairs(blocks) do
+    create_workspaces(key)
+end
+-- ...for connected ones that are new...
+for _, monitor in ipairs(connected_monitors()) do
+    if not rules[key_of(monitor)] then
+        create_workspaces(key_of(monitor))
+    end
 end
 
 -- one repair at a time, after Hyprland has finished placing workspaces
@@ -302,12 +326,14 @@ end
 
 -- ...and for anything hotplugged later
 hl.on("monitor.added", function(monitor)
-    create_workspaces(monitor)
+    if not rules[key_of(monitor)] then
+        create_workspaces(key_of(monitor))
+    end
     schedule_repair(1500)
 end)
 
--- a workspace with a stray id (e.g. 10, given to a monitor before its rules
--- existed at boot) is fixed as soon as it appears, whenever that is
+-- a workspace with a stray id (e.g. 10, given to a monitor that was never
+-- connected before) is fixed as soon as it appears, whenever that is
 hl.on("workspace.created", function(ws)
     local id = ws and ws.id
     if id == nil or (id > 0 and not ws.special and owner_of(id) == nil) then
@@ -353,9 +379,9 @@ function set_monitor_layout(monitor_name, layout)
     end
     for _, monitor in ipairs(connected_monitors()) do
         if monitor.name == monitor_name then
-            picked_layouts[monitor.description] = layout
+            picked_layouts[key_of(monitor)] = layout
             save_state()
-            create_workspaces(monitor)
+            create_workspaces(key_of(monitor))
             return true
         end
     end
@@ -381,7 +407,7 @@ end
 function monitor_layouts()
     local parts = { "choices|" .. table.concat(LAYOUT_CHOICES, ","), "main|" .. main_monitor_name() }
     for _, monitor in ipairs(connected_monitors()) do
-        parts[#parts + 1] = monitor.name .. "|" .. layout_of(monitor)
+        parts[#parts + 1] = monitor.name .. "|" .. layout_of(key_of(monitor))
     end
     return table.concat(parts, ";")
 end
@@ -395,7 +421,46 @@ local function active_workspace_id(slot)
     return workspace_id(monitor.name, slot)
 end
 
+local function center_cursor(monitor)
+    hl.dispatch(hl.dsp.cursor.move({
+        x = monitor.x + monitor.width / monitor.scale / 2,
+        y = monitor.y + monitor.height / monitor.scale / 2,
+    }))
+end
+
+-- Focuses the nth monitor, counted from left to right. The cursor comes along:
+-- left behind, the next mouse movement would make its monitor the active one again.
+local function focus_monitor(n)
+    local monitors = connected_monitors()
+    table.sort(monitors, function(a, b)
+        if a.x ~= b.x then
+            return a.x < b.x
+        end
+        return a.y < b.y
+    end)
+    local target = monitors[n]
+    local current = hl.get_active_monitor()
+    if not target or (current and current.name == target.name) then
+        return
+    end
+    hl.dispatch(hl.dsp.focus({ monitor = target.name }))
+    center_cursor(target)
+end
+
+-- Focuses the window in a direction, or the next monitor there. On an empty
+-- workspace no window holds the focus, so the cursor has to come along (see above).
+local function focus_direction(direction)
+    local before = hl.get_active_monitor()
+    hl.dispatch(hl.dsp.focus({ direction = direction }))
+    local now = hl.get_active_monitor()
+    if before and now and now.name ~= before.name and not hl.get_active_window() then
+        center_cursor(now)
+    end
+end
+
 return {
+    focus_monitor = focus_monitor,
+    focus_direction = focus_direction,
     workspaces_per_monitor = WORKSPACES_PER_MONITOR,
     workspace_id = workspace_id,
     active_workspace_id = active_workspace_id,

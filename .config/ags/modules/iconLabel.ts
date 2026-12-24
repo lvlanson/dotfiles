@@ -94,6 +94,11 @@ export default class IconLabel extends Gtk.Widget {
 
 GObject.registerClass({ GTypeName: "IconLabel", CssName: "label" }, IconLabel);
 
+// markup with tabular digits: all as wide as each other, for numbers that change
+export function tabular(text: string): string {
+    return `<span font_features="tnum">${text}</span>`;
+}
+
 // a button with an icon (or a short text) centred by what it draws
 export function iconButton(icon: string, props?: Partial<Gtk.Button.ConstructorProps>): Gtk.Button & { icon: IconLabel } {
     const button = new Gtk.Button(props) as Gtk.Button & { icon: IconLabel };

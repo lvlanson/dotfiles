@@ -89,6 +89,9 @@ nvim_packages=(neovim python-black python-isort stylua tree-sitter-cli
 ags_aur=(libastal-io-git libastal-git libastal-4-git
     quarrel-git     # needed by libastal-notifd-git and libastal-mpris-git
     libastal-hyprland-git libastal-wireplumber-git libastal-bluetooth-git
+    # needed by libastal-tray-git. Not appmenu-gtk-module from the repos: 26.11.1
+    # greys out tray menu entries that leave out "enabled" (zapfast, discord)
+    appmenu-glib-translator-git appmenu-gtk-module-git
     libastal-tray-git libastal-notifd-git libastal-apps-git libastal-mpris-git
     libastal-battery-git libastal-powerprofiles-git libastal-network-git
     libcava libastal-cava-git   # audio visualizer

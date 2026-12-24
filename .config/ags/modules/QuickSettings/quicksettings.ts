@@ -10,7 +10,7 @@ import AstalWp from "gi://AstalWp";
 import GObject from "gnim/gobject";
 import Pango from "gi://Pango?version=1.0";
 import Island from "../island";
-import IconLabel, { iconButton } from "../iconLabel";
+import IconLabel, { iconButton, tabular } from "../iconLabel";
 import { toggleSettings } from "../Settings/settings";
 import { HueMenu } from "../Hue/hue";
 import { AudioDevices, BluetoothDevices, audioNames, endpointName } from "./devices";
@@ -43,10 +43,6 @@ function percent(value: number): string {
 // number doesn't shift sideways when one digit changes, 41% -> 45%
 function islandPercent(value: number): string {
     return tabular(percent(value));
-}
-
-function tabular(text: string): string {
-    return `<span font_features="tnum">${text}</span>`;
 }
 
 // a tile: icon, title and state line; "on" lights it up
