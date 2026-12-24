@@ -20,6 +20,7 @@ export default class Island extends Gtk.Box {
     if (hasPopover) {
       this.popover = new Gtk.Popover({
         hasArrow: false,
+        cssClasses: ["island-popover"],
         halign: Gtk.Align.BASELINE_FILL,
         hexpand: false,
       });

@@ -57,8 +57,9 @@ hyprland=(hyprland hyprlock hypridle hyprsunset
     pipewire pipewire-pulse wireplumber bluez bluez-utils)
 
 # ags shell: runtime libraries (the Astal libs come from the AUR, see ags_aur)
-ags=(gtk4-layer-shell polkit libsoup3 vte4 dart-sass typescript npm
-    bottom              # system monitor island
+ags=(gtk4-layer-shell polkit libsoup3 dart-sass typescript npm
+    mission-center      # opened from the system monitor island
+    bottom              # btm, CTRL + ALT + Delete (hypr/modules/keybinds.lua)
     yt-dlp ffmpeg       # music downloader
     avahi               # Hue menu finds the bridge over mDNS (avahi-daemon, see step_services)
     libnotify)          # notify-send (battery warning)

@@ -15,6 +15,14 @@ export interface Settings {
     batteryPercent: boolean
     lowBatteryWarning: boolean
     barScale: number            // size of the bar, 1 = the original size
+    // system monitor: what its island shows, just an icon with all of them off
+    monitorCpu: boolean
+    monitorMemory: boolean
+    monitorGpu: boolean
+    monitorTemp: boolean
+    monitorNetwork: boolean
+    monitorGraphs: boolean      // how it shows them (not the temperature): graph, number or both
+    monitorNumbers: boolean
     visualizer: boolean         // the spectrum island (SUPER + SHIFT + A)
     visualizerHyper: boolean    // its bars always glow (right click on it)
     // quick settings
@@ -40,6 +48,13 @@ const DEFAULTS: Settings = {
     batteryPercent: true,
     lowBatteryWarning: true,
     barScale: 1,
+    monitorCpu: true,
+    monitorMemory: true,
+    monitorGpu: false,
+    monitorTemp: true,
+    monitorNetwork: true,
+    monitorGraphs: true,
+    monitorNumbers: true,
     visualizer: true,
     visualizerHyper: false,
     showWifi: true,

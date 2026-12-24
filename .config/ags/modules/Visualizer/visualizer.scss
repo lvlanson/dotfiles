@@ -15,7 +15,7 @@
 // margins leave room for the glow inside the revealer, which clips while it moves
 .visualizer-revealer>box.visualizer {
   background-color: variables.$bg-color;
-  padding: variables.bar(5px) variables.bar(18px);
+  padding: variables.bar(5px) variables.bar(variables.$island-padding);
   border-radius: variables.bar(14px);
   margin: variables.bar(variables.$glow-space) variables.bar(variables.$highlight-size);
   box-shadow: 0 0 variables.bar(variables.$glow-blur) variables.bar(variables.$highlight-size) variables.$highlight-color;

@@ -49,6 +49,11 @@ $border-radius-small: 15px;
 $field-radius: 10px;
 $icon-size: 12px;
 $icon-margin: 5px;
+// room left and right inside an island of the bar
+$island-padding: 13px;
+// margin around the content of an island's popover: clearly more than the gaps
+// between the items in it (9 to 16px), so they read as one block
+$popover-padding: 24px;
 $animation-speed: 0.1s;
 
 // a size in the bar: the base size times the bar's scale (settings window:

@@ -1,8 +1,15 @@
 @use "../variables";
 
 // the content box of an island's popover, see island.ts
+// the only place that sets its margin, a panel's own class just sets its width
 .menu-popover {
   background-color: variables.$bg-color;
-  padding: 0;
+  border-radius: variables.$border-radius-small;
+  padding: variables.$popover-padding;
   margin: 0;
+}
+
+// without the theme's own padding, which would add to it
+popover.island-popover>contents {
+  padding: 0;
 }

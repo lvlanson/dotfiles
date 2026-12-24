@@ -43,8 +43,8 @@ export default function Bar({ gdkmonitor }: { gdkmonitor: Gdk.Monitor | Accessor
         </box>
         <box $type="end" class="end">
           <Visualizer />
-          <MusicDownloader />
           <SystemMonitor />
+          <MusicDownloader />
           <Caffeine />
           <Layouts />
           <Tray />

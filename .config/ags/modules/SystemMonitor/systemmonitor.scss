@@ -1,0 +1,161 @@
+@use "../../variables";
+
+// see systemmonitor.ts
+
+// the text font has glyphs of its own where the memory icon is: icon font first
+.sm-icon {
+  font-family: "GeistMono Nerd Font Propo", sans-serif;
+}
+
+// ---- the island
+.sm-island {
+  border-spacing: variables.bar(12px);
+}
+
+.sm-island-stat {
+  border-spacing: variables.bar(5px);
+}
+
+graph.sm-island-graph {
+  min-width: variables.bar(26px);
+  min-height: variables.bar(16px);
+  // a frame of its own: it reads as a graph while it is nearly empty as well
+  border-radius: variables.bar(4px);
+  background-color: rgba(255, 255, 255, 0.08);
+}
+
+// two lines in the height of one: the negative margins take the room above and
+// below the digits, so the bar doesn't get higher
+.sm-stacked {
+  font-size: variables.bar(10px);
+  font-weight: 600;
+}
+
+.sm-stacked label:first-child {
+  margin-top: variables.bar(-3px);
+}
+
+.sm-stacked label:last-child {
+  margin-bottom: variables.bar(-3px);
+}
+
+graph {
+  color: variables.$highlight-color;
+}
+
+// hot or nearly full, in the island and the popover
+.sm-warn,
+.sm-warn graph,
+.sm-warn .sm-card-icon,
+.sm-warn .sm-card-value {
+  color: variables.$critical-color;
+}
+
+// ---- the popover
+.sm-panel {
+  min-width: 460px;
+}
+
+.sm-card {
+  padding: 12px;
+  border-radius: 14px;
+  background-color: variables.$tile-bg;
+}
+
+.sm-card-icon {
+  font-size: 16px;
+  color: variables.$muted-fg;
+}
+
+.sm-card-title {
+  font-weight: bold;
+}
+
+.sm-card-value {
+  font-weight: bold;
+  font-feature-settings: "tnum";
+}
+
+.sm-card-details {
+  font-size: 12px;
+  color: variables.$muted-fg;
+  font-feature-settings: "tnum";
+}
+
+graph.sm-card-graph {
+  min-height: 44px;
+  margin-top: 4px;
+  border-radius: 6px;
+}
+
+.sm-section-row {
+  margin-bottom: 2px;
+}
+
+progressbar.sm-disk trough {
+  min-height: 6px;
+  border: none;
+  border-radius: 999px;
+  background-color: variables.$tile-bg;
+}
+
+progressbar.sm-disk progress {
+  min-height: 6px;
+  border: none;
+  border-radius: 999px;
+  background-image: none;
+  background-color: variables.$highlight-color;
+}
+
+.sm-warn progressbar.sm-disk progress {
+  background-color: variables.$critical-color;
+}
+
+// the column the list is sorted by
+.sm-sort-on {
+  @include variables.button-primary;
+}
+
+.sm-process {
+  min-height: 30px;
+  padding: 0 4px 0 10px;
+  border-radius: variables.$field-radius;
+  transition: background-color variables.$animation-speed;
+}
+
+.sm-process:hover {
+  background-color: variables.$tile-bg;
+}
+
+.sm-process-value {
+  font-size: 13px;
+  color: variables.$muted-fg;
+  font-feature-settings: "tnum";
+}
+
+.sm-process-close {
+  all: unset;
+  min-width: 24px;
+  min-height: 24px;
+  border-radius: 999px;
+  color: variables.$muted-fg;
+}
+
+.sm-process-close label {
+  min-width: 24px;
+}
+
+.sm-process-close:hover {
+  background-color: variables.$bg-hover-color;
+  color: variables.$critical-color;
+}
+
+.sm-end {
+  background-color: variables.$critical-color;
+  color: variables.$on-highlight-fg;
+}
+
+.sm-error {
+  font-size: 12px;
+  color: variables.$critical-color;
+}

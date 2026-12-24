@@ -12,6 +12,7 @@
 @use "modules/island";
 @use "modules/Media/media.scss";
 @use "modules/Visualizer/visualizer.scss";
+@use "modules/SystemMonitor/systemmonitor.scss";
 @use "props";
 @use "variables";
 
@@ -48,7 +49,7 @@ popover>contents {
 /* ISLANDS */
 .centerbox>box>* {
   background-color: variables.$bg-color;
-  padding: variables.bar(5px) variables.bar(18px);
+  padding: variables.bar(5px) variables.bar(variables.$island-padding);
   border-radius: variables.bar(14px);
   margin: variables.bar(variables.$glow-space) 0;
   box-shadow: 0 0 variables.bar(variables.$glow-blur) variables.bar(variables.$highlight-size) variables.$highlight-color;

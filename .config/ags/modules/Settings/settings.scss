@@ -1,32 +1,88 @@
+@use "sass:color";
 @use "../../variables";
 
+// see settings.ts. Four levels of text, each told apart by size, weight and
+// color: title (20 bold), heading (15 bold), label (14), small print (12 muted).
+// Space does the grouping: little within a group, much between sections.
+$row-line: color.change(variables.$muted-fg, $alpha: 0.12);
+// controls are sunk into the group's surface
+$sunken: rgb(43, 43, 53);
+
 .st-card {
-  padding: 26px 30px;
+  padding: 26px 30px 30px 30px;
+  font-size: 14px;
 }
 
-.st-note {
+.st-title {
+  font-size: 20px;
+  font-weight: bold;
+}
+
+.st-heading {
+  font-size: 15px;
+  font-weight: bold;
+  margin: 0 0 8px 2px;
+}
+
+.st-group {
+  border-radius: 14px;
+  background-color: variables.$tile-bg;
+}
+
+.st-row {
+  min-height: 32px;
+  padding: 8px 14px;
+}
+
+.st-row:not(:first-child) {
+  border-top: 1px solid $row-line;
+}
+
+// a setting that has no effect at the moment
+.st-row:disabled {
+  opacity: 0.6;
+}
+
+// the theme dims every widget in it once more
+.st-row:disabled * {
+  opacity: 1;
+  filter: none;
+}
+
+.st-row:disabled label {
+  color: variables.$muted-fg;
+}
+
+.st-description,
+.st-footer {
   font-size: 12px;
   color: variables.$muted-fg;
 }
 
-// segmented choice: tiles side by side, the picked one lit up
+.st-footer {
+  margin: 8px 14px 0 14px;
+}
+
+.st-value {
+  font-size: 13px;
+  color: variables.$muted-fg;
+  font-feature-settings: "tnum";
+}
+
+// pick one: segments in a shared trough
 .st-choices {
-  border-radius: 12px;
-  background-color: variables.$tile-bg;
+  border-radius: 10px;
+  background-color: $sunken;
   padding: 3px;
 }
 
 .st-choice {
   all: unset;
-  padding: 6px 10px;
-  border-radius: 9px;
+  padding: 5px 6px;
+  border-radius: 8px;
   font-size: 13px;
   color: variables.$muted-fg;
   transition: background-color variables.$animation-speed;
-}
-
-.st-choice label {
-  margin: 0;
 }
 
 .st-choice:hover {
@@ -36,11 +92,37 @@
 .st-choice.st-choice-on {
   background-color: variables.$highlight-color;
   color: variables.$on-highlight-fg;
-  font-weight: bold;
+}
+
+// pick any: chips of their own, outlined and tinted while on
+.st-chip {
+  all: unset;
+  padding: 5px 7px;
+  border-radius: 999px;
+  font-size: 13px;
+  color: variables.$muted-fg;
+  background-color: $sunken;
+  box-shadow: inset 0 0 0 1px transparent;
+  transition: background-color variables.$animation-speed;
+}
+
+.st-chip:hover {
+  background-color: variables.$bg-hover-color;
+}
+
+.st-chip:checked {
+  color: variables.$highlight-color;
+  background-color: color.change(variables.$highlight-color, $alpha: 0.14);
+  box-shadow: inset 0 0 0 1px variables.$highlight-color;
 }
 
 .st-card switch {
   @include variables.switch;
+}
+
+.st-card switch:not(:checked),
+.st-card scale.qs-scale trough {
+  background-color: $sunken;
 }
 
 // battery island
