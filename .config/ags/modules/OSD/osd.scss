@@ -1,15 +1,18 @@
-@use "sass:math";
+@use "sass:color";
 @use "../../variables";
 
 // a floating card like the notification popups; the margin leaves room for
 // its glow inside the OSD window
 .overlay-container {
   @include variables.card;
-  margin: 10px 10px 100px 10px;
+  margin: 18px 18px 100px 18px;
   padding: 10px 16px 12px 16px;
   font-size: 13px;
-  // a smaller halo than the other cards: 2/3 of the shared glow
-  box-shadow: 0 0 math.div(variables.$glow-blur * 2, 3) math.div(variables.$highlight-size * 2, 3) variables.$highlight-color;
+  // a thinner bright edge than the other cards, then a wide transparent fade
+  // (blur + spread have to fit in the margin above)
+  box-shadow:
+    0 0 3px 0.5px color.change(variables.$highlight-color, $alpha: 0.8),
+    0 0 16px 1px color.change(variables.$highlight-color, $alpha: 0.4);
 }
 
 // volume / brightness level: the slider of quick settings without its knob

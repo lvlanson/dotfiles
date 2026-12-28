@@ -26,6 +26,9 @@ const SHOW_AFTER_US = 400_000;
 const GAP_US = 250_000;
 // silence this long hides the island
 const HIDE_AFTER_US = 2_000_000;
+// the island stays this long after the last stream stopped: skipping a track
+// stops the stream for a moment
+const STOP_GRACE_MS = 1500;
 // fade in / out, also the time the island takes to open or close its width
 const FADE_MS = 450;
 
@@ -201,6 +204,8 @@ export default class Visualizer extends Gtk.Revealer {
     // monotonic times (µs) of the sound now and then
     private soundSince = 0
     private lastSound = 0
+    // timeout that hides the island after the streams stopped, 0 = none
+    private stopTimer = 0
 
     constructor() {
         super({
@@ -268,13 +273,37 @@ export default class Visualizer extends Gtk.Revealer {
     // listening while switched on and any stream plays
     private syncStreams() {
         const running = [...this.streamHandlers.keys()].some(stream => stream.get_state() === RUNNING);
-        this.playing = getSettings().visualizer && running;
-        if (!this.playing) {
-            this.soundSince = 0;
-            this.lastSound = 0;
-            this.setShown(false);
+        const enabled = getSettings().visualizer;
+        this.playing = enabled && running;
+        if (this.playing) {
+            this.cancelStop();
+        } else if (enabled && this.shown) {
+            // maybe just a skipped track: wait a moment before hiding
+            if (this.stopTimer === 0) {
+                this.stopTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, STOP_GRACE_MS, () => {
+                    this.stopTimer = 0;
+                    this.stop();
+                    return GLib.SOURCE_REMOVE;
+                });
+            }
+        } else {
+            // switched off, or not showing anyway
+            this.cancelStop();
+            this.stop();
         }
         this.syncCava();
+    }
+
+    private cancelStop() {
+        if (this.stopTimer === 0) return;
+        GLib.source_remove(this.stopTimer);
+        this.stopTimer = 0;
+    }
+
+    private stop() {
+        this.soundSince = 0;
+        this.lastSound = 0;
+        this.setShown(false);
     }
 
     // cava keeps running while the island fades out, so the bars sink to the

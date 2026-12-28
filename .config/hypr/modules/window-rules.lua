@@ -32,7 +32,9 @@ hl.window_rule({
 -- pickers and save dialogs an app opens itself (GTK / Qt / Electron / Firefox-based)
 hl.window_rule({
 	name = "dialog-file-title",
-	match = { title = "^(Open|Open File|Open Folder|Save|Save As|Save File|Select|Choose|File Upload|Enter name of file).*" },
+	match = {
+		title = "^(Open|Open File|Open Folder|Save|Save As|Save File|Select|Choose|File Upload|Enter name of file).*",
+	},
 	float = true,
 	size = DIALOG_SIZE,
 	center = true,
@@ -44,6 +46,14 @@ hl.window_rule({
 	float = true,
 	center = true,
 })
+-- make mullvad-vpn open top right corner
+hl.window_rule({
+	name = "mullvad-position",
+	match = {
+		class = "mullvad-vpn",
+	},
+	move = { "monitor_w", "0" },
+})
 
 --=======================================================================--
 --====== HANDLING WINDOWS GOING FULLSCREEN AND RETURNING MAXIMIZED ======--
@@ -53,7 +63,7 @@ hl.window_rule({
 -- fullscreen values: 0 tiled, 1 maximized, 2 fullscreen, 3 maximized + fullscreen
 -- A change can arrive as several events (maximized -> fullscreen first reports
 -- an un-maximize), so the window is looked at once it has settled.
-local settled = {}           -- last settled state per window
+local settled = {} -- last settled state per window
 local before_fullscreen = {} -- the state a window had before it went fullscreen
 local pending = {}
 

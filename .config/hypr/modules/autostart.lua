@@ -5,9 +5,11 @@ hl.on("hyprland.start", function()
 	-- hand the whole session environment (HYPRLAND_INSTANCE_SIGNATURE, DISPLAY,
 	-- XDG_SESSION_TYPE, ...) to dbus and systemd, so portals and services
 	-- started by them can reach Hyprland; --systemd covers import-environment
-	hl.dispatch(hl.dsp.exec_cmd(
-		"dbus-update-activation-environment --systemd --all && systemctl --user start hyprland-session.target"
-	))
+	hl.dispatch(
+		hl.dsp.exec_cmd(
+			"dbus-update-activation-environment --systemd --all && systemctl --user start hyprland-session.target"
+		)
+	)
 	hl.dispatch(hl.dsp.exec_cmd("systemctl --user start elephant hypridle"))
 	-- whatsapp
 	hl.dispatch(hl.dsp.exec_cmd("zapfast --start-hidden"))
@@ -22,8 +24,8 @@ hl.on("hyprland.start", function()
 	hl.dispatch(hl.dsp.exec_cmd(awww_daemon))
 	-- shelly
 	hl.dispatch(hl.dsp.exec_cmd("GTK_THEME=Adwaita-dark shelly-notifications &"))
-	-- mullvad-vpn
-	hl.dispatch(hl.dsp.exec_cmd("mullvad-vpn"))
+	-- mullvad-vpn: only shows its tray icon if the tray (ags) is up before it starts
+	hl.dispatch(hl.dsp.exec_cmd("gdbus wait --session --timeout 15 org.kde.StatusNotifierWatcher; mullvad-vpn"))
 	-- setup primary display: focus its first workspace and move the mouse to its center
 	hl.timer(function()
 		-- Hyprland places the first workspaces before the rules from monitors.lua

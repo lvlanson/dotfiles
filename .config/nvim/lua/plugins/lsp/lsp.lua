@@ -173,6 +173,32 @@ return {
 			vim.keymap.set("n", "<leader>th", function()
 				vim.lsp.inlay_hint.enable(not vim.lsp.inlay_hint.is_enabled({ bufnr = 0 }), { bufnr = 0 })
 			end, { desc = "[T]oggle Inlay [H]ints" })
+
+			-- Insert all inlay hints on the current line
+			vim.keymap.set("n", "<leader>ti", function()
+				local buf = vim.api.nvim_get_current_buf()
+				local row = vim.api.nvim_win_get_cursor(0)[1] - 1
+				local edits = {}
+				for _, h in ipairs(vim.lsp.inlay_hint.get({ bufnr = buf })) do
+					local hint = h.inlay_hint
+					if hint.position.line == row then
+						local client = vim.lsp.get_client_by_id(h.client_id)
+						if client and not hint.textEdits and client:supports_method("inlayHint/resolve") then
+							local resp = client:request_sync("inlayHint/resolve", hint, 500, buf)
+							hint = resp and resp.result or hint
+						end
+						if client and hint.textEdits then
+							edits[client.id] = vim.list_extend(edits[client.id] or {}, hint.textEdits)
+						end
+					end
+				end
+				if not next(edits) then
+					return vim.notify("No insertable inlay hints on this line")
+				end
+				for id, e in pairs(edits) do
+					vim.lsp.util.apply_text_edits(e, buf, vim.lsp.get_client_by_id(id).offset_encoding)
+				end
+			end, { desc = "[I]nsert Inlay Hints on line" })
 		end,
 	},
 }

@@ -101,7 +101,7 @@ ags_aur=(libastal-io-git libastal-git libastal-4-git
 aur_packages=(awww-git waypaper
     walker elephant elephant-providerlist elephant-desktopapplications
     wezterm-git zen-browser-bin brave-bin mullvad-vpn-bin shelly
-    zapfast-bin gnome-extensions-cli)
+    zapfast-bin gnome-extensions-cli cine)
 
 flatpak=(org.telegram.desktop
     org.zotero.Zotero

@@ -3,14 +3,22 @@ import GLib from "gi://GLib?version=2.0";
 import Gtk from "gi://Gtk?version=4.0";
 import GObject from "gnim/gobject";
 import { execAsync } from "ags/process";
-import { iconButton } from "../iconLabel";
+import IconLabel, { iconButton } from "../iconLabel";
+
+type WorkspaceButton = Gtk.Button & { icon: IconLabel };
+
+interface MonitorGroup {
+    box: Gtk.Box;
+    buttons: Map<number, WorkspaceButton>; // by workspace id
+}
 
 // shows the workspaces in use, one group per monitor (left to right),
-// the focused workspace glows, the ones shown on the other monitors are highlighted
+// the focused workspace is a filled pill, the ones shown on the other monitors a grey one
 export default class Workspaces extends Gtk.Box {
     private hypr: AstalHyprland.Hyprland = AstalHyprland.get_default();
     private handlers: Array<number> = [];
-    private rebuildQueued: boolean = false;
+    private updateQueued: boolean = false;
+    private groups = new Map<string, MonitorGroup>(); // by monitor name, left to right
     private monitorHandlers = new Map<AstalHyprland.Monitor, number>();
 
     constructor() {
@@ -29,7 +37,7 @@ export default class Workspaces extends Gtk.Box {
             "notify::focused-monitor",
         ];
         for (const signal of signals) {
-            this.handlers.push(this.hypr.connect(signal, () => this.queueRebuild()));
+            this.handlers.push(this.hypr.connect(signal, () => this.queueUpdate()));
         }
         // each monitor's active workspace, also for monitors plugged in later
         this.handlers.push(this.hypr.connect("monitor-added", () => this.watchMonitors()));
@@ -43,39 +51,57 @@ export default class Workspaces extends Gtk.Box {
             }
         });
 
-        this.rebuild();
+        this.update();
     }
 
     private watchMonitors() {
         for (const monitor of this.hypr.get_monitors()) {
             if (!this.monitorHandlers.has(monitor)) {
                 this.monitorHandlers.set(monitor,
-                    monitor.connect("notify::active-workspace", () => this.queueRebuild()));
+                    monitor.connect("notify::active-workspace", () => this.queueUpdate()));
             }
         }
     }
 
-    // several signals arrive per change, rebuild once they are all handled
-    private queueRebuild() {
-        if (this.rebuildQueued) {
+    // several signals arrive per change, update once they are all handled
+    private queueUpdate() {
+        if (this.updateQueued) {
             return;
         }
-        this.rebuildQueued = true;
+        this.updateQueued = true;
         GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
-            this.rebuildQueued = false;
-            this.rebuild();
+            this.updateQueued = false;
+            this.update();
             return GLib.SOURCE_REMOVE;
         });
     }
 
-    private rebuild() {
+    // one empty group per monitor, with separators in between
+    private createGroups(names: string[]) {
         let child = this.get_first_child();
         while (child) {
             const next = child.get_next_sibling();
             this.remove(child);
             child = next;
         }
+        this.groups.clear();
 
+        names.forEach((name, index) => {
+            if (index > 0) {
+                this.append(new Gtk.Label({ label: "│", cssClasses: ["workspace-separator"] }));
+            }
+            const box = new Gtk.Box({
+                cssClasses: ["workspace-group"], // spacing: workspaces.scss
+                tooltipText: name,
+            });
+            this.append(box);
+            this.groups.set(name, { box, buttons: new Map() });
+        });
+    }
+
+    // changes the existing buttons instead of making new ones: the pill only
+    // stretches and shrinks (transitions in workspaces.scss) on a button that stays
+    private update() {
         // not hypr.focused_workspace: AstalHyprland looks that one up by name when the
         // focus moves to another monitor, and every monitor has workspaces named 1 .. 9
         const focusedId = this.hypr.get_focused_monitor()?.get_active_workspace()?.get_id();
@@ -84,38 +110,47 @@ export default class Workspaces extends Gtk.Box {
             .filter(ws => ws.get_id() > 0) // skip special workspaces
             .sort((a, b) => a.get_id() - b.get_id());
 
-        monitors.forEach((monitor, index) => {
-            const visibleId = monitor.get_active_workspace()?.get_id();
-            const group = new Gtk.Box({
-                cssClasses: ["workspace-group"], // spacing: workspaces.scss
-                tooltipText: monitor.get_name(),
-            });
+        const names = monitors.map(monitor => monitor.get_name());
+        if (names.join("\n") !== [...this.groups.keys()].join("\n")) {
+            this.createGroups(names);
+        }
 
-            for (const ws of workspaces) {
-                if (ws.get_monitor()?.get_name() !== monitor.get_name()) {
-                    continue;
+        for (const monitor of monitors) {
+            const { box, buttons } = this.groups.get(monitor.get_name())!;
+            const visibleId = monitor.get_active_workspace()?.get_id();
+            const shown = workspaces.filter(ws =>
+                ws.get_monitor()?.get_name() === monitor.get_name()
+                && (ws.get_clients().length > 0 || ws.get_id() === visibleId));
+
+            for (const [id, button] of buttons) {
+                if (!shown.some(ws => ws.get_id() === id)) {
+                    box.remove(button);
+                    buttons.delete(id);
                 }
+            }
+
+            let previous: Gtk.Widget | null = null;
+            for (const ws of shown) {
                 const id = ws.get_id();
-                const occupied = ws.get_clients().length > 0;
-                if (!occupied && id !== visibleId) {
-                    continue;
+                let button = buttons.get(id);
+                if (!button) {
+                    button = this.createButton(id);
+                    buttons.set(id, button);
+                    box.insert_child_after(button, previous);
                 }
-                group.append(this.createButton(id, ws.get_name(), {
+                // set per monitor by hypr/modules/monitors.lua (1 .. 9 on every monitor)
+                button.icon.set_label(ws.get_name());
+                button.set_css_classes(this.buttonClasses({
                     focused: id === focusedId,
                     visible: id === visibleId,
-                    occupied,
+                    occupied: ws.get_clients().length > 0,
                 }));
+                previous = button;
             }
-
-            if (index > 0) {
-                this.append(new Gtk.Label({ label: "│", cssClasses: ["workspace-separator"] }));
-            }
-            this.append(group);
-        });
+        }
     }
 
-    // name: set per monitor by hypr/modules/monitors.lua (1 .. 9 on every monitor)
-    private createButton(id: number, name: string, state: { focused: boolean, visible: boolean, occupied: boolean }): Gtk.Button {
+    private buttonClasses(state: { focused: boolean, visible: boolean, occupied: boolean }): string[] {
         const classes = ["workspace-button"];
         if (state.focused) {
             classes.push("workspace-focused");
@@ -125,12 +160,12 @@ export default class Workspaces extends Gtk.Box {
         if (!state.occupied) {
             classes.push("workspace-empty");
         }
+        return classes;
+    }
 
+    private createButton(id: number): WorkspaceButton {
         // the number centred by what it draws: a "1" is narrow and off to one side of its box
-        const button = iconButton(name, {
-            cssClasses: classes,
-            tooltipText: `Workspace ${id}`,
-        });
+        const button = iconButton("", { tooltipText: `Workspace ${id}` });
         // only switches the workspace: focus and cursor stay where they are
         // (show_workspace: hypr/modules/monitors.lua)
         button.connect("clicked", () => {

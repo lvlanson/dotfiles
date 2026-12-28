@@ -46,7 +46,7 @@ scrollbar {
   min-width: 620px;
   border-radius: 15px;
   background: @panel;
-  box-shadow: 0 0 4px 3px @highlight;
+  box-shadow: 0 0 5px 2px @highlight;
 }
 
 /* ===================== */
@@ -225,5 +225,5 @@ popover {
   padding: 10px;
   border-radius: 15px;
   background: @panel;
-  box-shadow: 0 0 4px 3px @highlight;
+  box-shadow: 0 0 5px 2px @highlight;
 }

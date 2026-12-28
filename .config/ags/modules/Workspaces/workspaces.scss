@@ -16,9 +16,10 @@
   border-radius: 999px;
   font-weight: bold;
   color: rgba(255, 255, 255, 0.55);
-  transition: background-color variables.$animation-speed ease-in,
-    box-shadow variables.$animation-speed ease-in,
-    color variables.$animation-speed ease-in;
+  // slower than $animation-speed: the pill is seen stretching open
+  transition: min-width 0.2s ease-out,
+    background-color 0.2s ease-out,
+    color 0.2s ease-out;
 }
 
 .workspace-button label {
@@ -33,12 +34,19 @@
 // shown on a monitor that is not focused
 .workspace-visible {
   color: variables.$fg-color;
+  background-color: rgba(255, 255, 255, 0.14);
 }
 
-// the workspace with the keyboard focus
+// the workspace with the keyboard focus: a wider pill, lit up like a switch
 .workspace-focused {
-  color: variables.$fg-color;
-  box-shadow: 0 0 variables.bar(4px) variables.bar(1px) variables.$highlight-color;
+  min-width: variables.bar(36px);
+  color: variables.$on-highlight-fg;
+  background-color: variables.$highlight-color;
+}
+
+.workspace-focused:hover {
+  color: variables.$on-highlight-fg;
+  background-color: variables.$highlight-hover;
 }
 
 // visible but without windows

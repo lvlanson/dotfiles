@@ -70,34 +70,20 @@ hl.bind(
 	hl.dsp.window.swap({ direction = "right" }),
 	desc("Windows: Swap with the one left / down / up / right")
 )
-hl.bind(
-	mainMod .. " + ALT + H",
-	function()
-		monitors.focus_direction("left")
-	end,
-	desc("Windows: Focus the one left / down / up / right")
-)
-hl.bind(
-	mainMod .. " + ALT + J",
-	function()
-		monitors.focus_direction("down")
-	end,
-	desc("Windows: Focus the one left / down / up / right")
-)
-hl.bind(
-	mainMod .. " + ALT + K",
-	function()
-		monitors.focus_direction("up")
-	end,
-	desc("Windows: Focus the one left / down / up / right")
-)
-hl.bind(
-	mainMod .. " + ALT + L",
-	function()
-		monitors.focus_direction("right")
-	end,
-	desc("Windows: Focus the one left / down / up / right")
-)
+hl.bind(mainMod .. " + ALT + H", function()
+	monitors.focus_direction("left")
+end, desc("Windows: Focus the one left / down / up / right"))
+hl.bind(mainMod .. " + ALT + J", function()
+	monitors.focus_direction("down")
+end, desc("Windows: Focus the one left / down / up / right"))
+hl.bind(mainMod .. " + ALT + K", function()
+	monitors.focus_direction("up")
+end, desc("Windows: Focus the one left / down / up / right"))
+hl.bind(mainMod .. " + ALT + L", function()
+	monitors.focus_direction("right")
+end, desc("Windows: Focus the one left / down / up / right"))
+-- move a window by holding SUPER and dragging it
+hl.bind(mainMod .. " + mouse:272", hl.dsp.window.drag(), { mouse = true })
 
 -- WORKSPACE BINDINGS
 -- 1-9 are slots on the focused monitor (see monitors.lua for the numbering)

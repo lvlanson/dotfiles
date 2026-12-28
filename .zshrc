@@ -44,7 +44,7 @@ unsetopt HIST_VERIFY
 autoload -Uz compinit
 compinit
 
-PATH=$PATH:~/.cargo/bin
+PATH=$PATH:~/.cargo/bin:~/.local/bin
 
 # zsh theme: a git submodule of the dotfiles (abhiyan.zsh), stowed to ~/.zsh-theme
 [ -f ~/.zsh-theme/zsh-theme.plugin.zsh ] && source ~/.zsh-theme/zsh-theme.plugin.zsh
