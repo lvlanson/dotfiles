@@ -6,6 +6,11 @@ hl.window_rule({
 	match = { class = "^vivaldi*" },
 	suppress_event = "maximize",
 })
+-- Papers sends "unmaximize" on open, which Hyprland treats as a toggle
+hl.window_rule({
+	match = { class = "^org\\.gnome\\.Papers$" },
+	suppress_event = "maximize",
+})
 -- keep hypridle (dim / lock / screen off) away while something is fullscreen:
 -- games played with a controller send no input Hyprland counts as activity
 hl.window_rule({
@@ -20,6 +25,13 @@ hl.window_rule({
 -- Without these, a dialog without a parent window (portal file pickers,
 -- save dialogs) is tiled into the custom layout and fills a whole tile.
 local DIALOG_SIZE = "monitor_w*0.5 monitor_h*0.6"
+
+-- video player should not be transparent
+hl.window_rule({
+	name = "cine-non-transparent",
+	match = { class = "io.github.diegopvlk.Cine" },
+	opacity = "1.0 override 1.0 override 1.0 override",
+})
 
 -- file pickers opened through the desktop portal (most apps, incl. flatpaks)
 hl.window_rule({
