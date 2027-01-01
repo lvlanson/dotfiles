@@ -70,7 +70,8 @@ plugin_build=(cmake meson cpio pkgconf nlohmann-json openssl icu lua glib2
 
 # command line tools (aliased in .zshrc), prebuilt instead of built with cargo;
 # eza is the maintained fork of exa (exa is unmaintained and gone from the repos)
-cli_tools=(eza bat dust procs tealdeer skim ouch)
+cli_tools=(eza bat dust procs tealdeer skim ouch
+    git-delta)      # git diffs, set as git's pager in step_apps
 
 packages=(nautilus thunar loupe showtime adw-gtk-theme bluetui sddm
     termscp qt6-declarative discord gstreamer gst-plugins-base gst-plugins-good gst-plugin-gtk4 
@@ -228,8 +229,15 @@ step_services() {
     mkdir -p "$HOME/.config/systemd/user/hypridle.service.d"
     ln -sfn "$HOME/.config/hypr/systemd/hypridle-settings.conf" \
         "$HOME/.config/systemd/user/hypridle.service.d/settings.conf"
+    # wallpaper daemon, restarted when it crashes (awww has no service of its own)
+    ln -sfn "$HOME/.config/hypr/systemd/awww-daemon.service" \
+        "$HOME/.config/systemd/user/awww-daemon.service"
     systemctl --user daemon-reload
     systemctl --user enable --now hypridle.service
+    # one that was started by hand would keep the service from starting
+    systemctl --user is-active --quiet awww-daemon.service || awww kill 2>/dev/null || true
+    systemctl --user enable --now awww-daemon.service ||
+        warn "awww-daemon.service not enabled (is awww-git installed?)"
     # elephant and mullvad come from the AUR: if their build failed, warn and go on
     elephant service enable || true
     systemctl --user enable --now elephant.service ||
@@ -321,6 +329,15 @@ step_apps() {
     git config --global user.name "Thomas Davies"
     git config --global user.email "epikur3er@googlemail.com"
     git config --global core.editor nvim
+    git config --global push.autoSetupRemote true # plain `git push` works on a new branch
+    # delta shows the diffs; only if it is installed, git diff and log fail without their pager
+    if cmd_exists delta; then
+        git config --global core.pager delta
+        git config --global interactive.diffFilter 'delta --color-only'
+        git config --global delta.navigate true # n / N jump between files
+    else
+        warn "delta is not installed, git keeps its default pager (run: $0 system apps)"
+    fi
 
     # obsidian vault (needs the GitHub ssh key)
     local obs_pth=~/Documents/HSMW/Obsidian/Personal

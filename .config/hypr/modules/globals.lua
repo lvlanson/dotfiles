@@ -1,7 +1,6 @@
 terminal = "wezterm"
 fileManager = "nautilus"
 browser = "zen-browser"
-awww_daemon = "awww-daemon --quiet"
 walker = "walker --gapplication-service"
 bar = "ags run"
 mainMod = "SUPER"

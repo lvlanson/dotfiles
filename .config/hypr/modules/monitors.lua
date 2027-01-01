@@ -254,6 +254,34 @@ local function owner_of(id)
     return nil
 end
 
+-- does a workspace id belong to a virtual monitor (STREAM, FALLBACK)?
+local function is_virtual_workspace(id)
+    for key, index in pairs(blocks) do
+        if key:match("^name:") and index == math.floor(id / WORKSPACE_BLOCK) then
+            return true
+        end
+    end
+    return false
+end
+
+-- Moves the windows of a workspace into another one, the emptied workspace
+-- disappears by itself once it is not shown any more.
+local function merge_workspace(ws, target)
+    local active = ws.monitor and ws.monitor.active_workspace
+    if active and active.id == ws.id then
+        show_workspace(target)
+    end
+    for _, window in ipairs(hl.get_windows() or {}) do
+        if window.workspace and window.workspace.id == ws.id then
+            hl.dispatch(hl.dsp.window.move({
+                workspace = target,
+                window = "address:" .. window.address,
+                follow = false,
+            }))
+        end
+    end
+end
+
 -- Puts the workspaces back in order after a monitor reconnects (a monitor that
 -- turns off during suspend is unplugged and replugged as far as Hyprland is
 -- concerned): Hyprland moves its workspaces to the remaining monitor and, if the
@@ -284,6 +312,10 @@ local function repair_workspaces()
                         break
                     end
                 end
+            elseif owner == "" and is_virtual_workspace(ws.id) then
+                -- left over from a virtual monitor (end of a stream): it would be
+                -- a second "1" here, so its windows join this monitor's own slot
+                merge_workspace(ws, workspace_id(on, slot))
             else
                 -- back to its own monitor, if that one is connected
                 if owner ~= on and connected[owner] then
@@ -330,6 +362,13 @@ hl.on("monitor.added", function(monitor)
         create_workspaces(key_of(monitor))
     end
     schedule_repair(1500)
+end)
+
+-- a virtual monitor does not come back for its workspaces like a real one does
+hl.on("monitor.removed", function(monitor)
+    if monitor and blocks["name:" .. monitor.name] then
+        schedule_repair(500)
+    end
 end)
 
 -- a workspace with a stray id (e.g. 10, given to a monitor that was never

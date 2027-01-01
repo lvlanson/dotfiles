@@ -104,7 +104,7 @@ app.start({
       showBrightnessOsd().then(() => res("ok"))
       return
     }
-    // `ags request quicksettings [wifi]`
+    // `ags request quicksettings [wifi|output]` (output: SUPER + CTRL + A)
     if (command === "quicksettings") {
       toggleQuickSettings(state)
       res("ok")
@@ -133,7 +133,7 @@ app.start({
       return
     }
     if (command !== "dim" || (state !== "on" && state !== "off")) {
-      res("usage: dim on|off | keybinds | layouts | visualizer | system | layout-editor | main <output> | osd brightness | settings | quicksettings [wifi] | power shutdown|reboot|logout")
+      res("usage: dim on|off | keybinds | layouts | visualizer | system | layout-editor | main <output> | osd brightness | settings | quicksettings [wifi|output] | power shutdown|reboot|logout")
       return
     }
     dimmed = state === "on"

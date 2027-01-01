@@ -12,7 +12,7 @@ import IconLabel, { iconButton, tabular } from "../iconLabel";
 import Island from "../island";
 import { getSettings, onSettingsChanged } from "../Settings/store";
 import Graph from "./graph";
-import { Disk, endProcess, fullName, hasGpu, history, INTERVAL_MS, onSample, Process, readDisks, readProcesses, Sample } from "./stats";
+import { Disk, endProcess, fullName, hasGpu, history, INTERVAL_MS, onSample, Power, Process, readDisks, readProcesses, Sample } from "./stats";
 
 const ICON_MONITOR = "\u{F012A}";
 const ICON_CPU = "\u{F0EE0}";
@@ -20,6 +20,7 @@ const ICON_MEMORY = "\u{EFC5}";
 const ICON_GPU = "\u{F08AE}";
 const ICON_TEMP = "\u{F050F}";
 const ICON_NETWORK = "\u{F04E1}";
+const ICON_POWER = "\u{F0241}";
 const ICON_DISK = "\u{F02CA}";
 const ICON_OPEN = "\u{F03CC}";
 const ICON_CLOSE = "\u{F0156}";
@@ -39,6 +40,8 @@ const PROCESS_ROWS = 6;
 const ISLAND_SAMPLES = 30;
 // the network graph's top is at least this, so idle chatter stays flat (bytes/s)
 const NET_MIN_SCALE = 100_000;
+// the same for the power graph (W)
+const POWER_MIN_SCALE = 200;
 
 // ---- texts
 function percent(share: number | null): string {
@@ -52,6 +55,25 @@ function share(value: number | null): string {
 
 function degrees(celsius: number | null): string {
     return celsius === null ? "–" : `${Math.round(celsius)}°`;
+}
+
+function watts(power: number | null | undefined): string {
+    return power === null || power === undefined ? "–" : `${Math.round(power)} W`;
+}
+
+// the whole machine's power; only a battery measures it, otherwise it is an estimate
+function totalPower(power: Power | null): string {
+    return `${power?.parts ? "≈ " : ""}${watts(power?.total)}`;
+}
+
+function powerDetails(power: Power | null): string {
+    if (!power) return "no reading while plugged in";
+    if (!power.parts) return "measured by the battery";
+    const { cpu, cpuMeasured, gpu, rest } = power.parts;
+    const parts = [`CPU ${cpuMeasured ? "" : "≈ "}${watts(cpu)}`];
+    if (hasGpu) parts.push(`GPU ${watts(gpu)}`);
+    parts.push(`Rest ≈ ${watts(rest)}`);
+    return parts.join("  ·  ");
 }
 
 function gib(bytes: number): string {
@@ -386,12 +408,14 @@ export default class SystemMonitor extends Island {
     private memoryStat = new IslandStat(ICON_MEMORY, ["99"], true)
     private gpuStat = new IslandStat(ICON_GPU, ["99"], true)
     private tempStat = new IslandStat(ICON_TEMP, ["99°"], false)
+    private powerStat = new IslandStat(ICON_POWER, ["999W"], false)
     private networkStat = new IslandStat(ICON_NETWORK, ["↑999K", "↓999K"], true)
 
     private cpuCard = new StatCard(ICON_CPU, "CPU", s => [percent(s.cpu), degrees(s.cpuTemp)].join("  ·  "))
     private gpuCard = new StatCard(ICON_GPU, "GPU", s => [percent(s.gpu), degrees(s.gpuTemp)].join("  ·  "))
     private memoryCard = new StatCard(ICON_MEMORY, "Memory", s => `${gib(s.memUsed)} GiB`)
     private networkCard = new StatCard(ICON_NETWORK, "Network", s => `↓ ${rate(s.netDown)}  ↑ ${rate(s.netUp)}`)
+    private powerCard = new StatCard(ICON_POWER, "Power", s => totalPower(s.power))
     private disks = new DiskList()
     private processes = new ProcessList()
     private missionCenter = new Gtk.Button({ cssClasses: ["qs-pill"] })
@@ -402,7 +426,7 @@ export default class SystemMonitor extends Island {
 
         // the tooltip belongs to the content: on the island itself it would also
         // show up over the popover, which is a child of it
-        for (const stat of [this.cpuStat, this.memoryStat, this.gpuStat, this.tempStat, this.networkStat]) this.stats.append(stat);
+        for (const stat of [this.cpuStat, this.memoryStat, this.gpuStat, this.tempStat, this.powerStat, this.networkStat]) this.stats.append(stat);
         this.append(this.stats);
 
         this.buildPopover();
@@ -448,6 +472,7 @@ export default class SystemMonitor extends Island {
             cards.attach(this.memoryCard, 1, 0, 1, 1);
             cards.attach(this.networkCard, 0, 1, 2, 1);
         }
+        cards.attach(this.powerCard, 0, 2, 2, 1);
         panel.append(cards);
         panel.append(this.disks);
         panel.append(this.processes);
@@ -485,6 +510,7 @@ export default class SystemMonitor extends Island {
         this.memoryStat.update([share(now ? memory(now) : null)], full, history.map(memory));
         this.gpuStat.update([share(now?.gpu ?? null)], false, history.map(s => s.gpu));
         this.tempStat.update([degrees((hotGpu && !hotCpu ? now?.gpuTemp : now?.cpuTemp) ?? null)], hot);
+        this.powerStat.update([now?.power ? `${Math.round(now.power.total)}W` : "–"], false);
         this.networkStat.update([`↑${shortRate(now?.netUp ?? 0)}`, `↓${shortRate(now?.netDown ?? 0)}`], false,
             history.map(s => s.netDown), networkScale(), history.map(s => s.netUp));
 
@@ -496,6 +522,7 @@ export default class SystemMonitor extends Island {
             [this.memoryStat, (settings.monitorMemory && loads) || full],
             [this.gpuStat, settings.monitorGpu && loads && hasGpu],
             [this.tempStat, (settings.monitorTemp && (!now || now.cpuTemp !== null)) || hot],
+            [this.powerStat, settings.monitorPower && (!now || now.power !== null)],
             [this.networkStat, settings.monitorNetwork && loads],
         ];
         for (const [stat, visible] of shown) stat.set_visible(visible);
@@ -507,6 +534,7 @@ export default class SystemMonitor extends Island {
         const lines = [`CPU ${percent(now.cpu)}, ${degrees(now.cpuTemp)}${hotCpu ? " (hot)" : ""}`];
         if (now.gpu !== null) lines.push(`GPU ${percent(now.gpu)}, ${degrees(now.gpuTemp)}${hotGpu ? " (hot)" : ""}`);
         lines.push(`Memory ${gib(now.memUsed)} of ${gib(now.memTotal)} GiB${full ? " (nearly full)" : ""}`);
+        if (now.power) lines.push(`Power ${totalPower(now.power)}`);
         lines.push(`Network ↓ ${rate(now.netDown)}, ↑ ${rate(now.netUp)}`);
         this.stats.set_tooltip_text(lines.join("\n"));
         this.islandLabel.set_tooltip_text(lines.join("\n"));
@@ -529,6 +557,8 @@ export default class SystemMonitor extends Island {
 
         this.networkCard.update(`↓ ${rate(now.netDown)}`, `↑ ${rate(now.netUp)}`, false,
             history.map(s => s.netDown), networkScale(), history.map(s => s.netUp));
+        const powers = history.map(s => s.power?.total ?? 0);
+        this.powerCard.update(totalPower(now.power), powerDetails(now.power), false, powers, Math.max(POWER_MIN_SCALE, ...powers));
         this.disks.setThroughput(now);
     }
 }

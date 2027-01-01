@@ -170,6 +170,7 @@ function monitorSection(): Gtk.Box {
         { label: "CPU", value: "monitorCpu" },
         { label: "Memory", value: "monitorMemory" },
         { label: "Temp", value: "monitorTemp" },
+        { label: "Power", value: "monitorPower" },
         { label: "Network", value: "monitorNetwork" },
     ];
     if (hasGpu) items.splice(2, 0, { label: "GPU", value: "monitorGpu" });

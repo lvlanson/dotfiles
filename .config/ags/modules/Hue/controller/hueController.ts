@@ -1,5 +1,6 @@
 import Gio from "gi://Gio?version=2.0";
-import { HueConfig, HueGroupResponse, HuePairResponse, HueRequestId, HueSetupResponse, HueZoneMap, HueZoneResponse, RestType } from "../model/hueModel";
+import { HueConfig, HueGroupResponse, HuePairResponse, HueRequestId, HueSceneResponse, HueSetupResponse, HueZoneMap, HueZoneResponse, RestType } from "../model/hueModel";
+import { sceneColors } from "../sceneColors";
 import Soup from "gi://Soup?version=3.0";
 import { execAsync } from "ags/process";
 import { timeout } from "ags/time";
@@ -309,9 +310,15 @@ export class HueService extends GObject.Object {
         return this.configStore.needsPairing;
     }
 
+    // the rooms, then the zones
     public async queryZones(): Promise<HueZoneMap> {
-        // get zones
-        const _res: Partial<HueZoneResponse> = await this.createAndSendMessage("GET", HueRequestId.zone);
+        await this.queryGroups(HueRequestId.room);
+        await this.queryGroups(HueRequestId.zone);
+        return this.hueZones;
+    }
+
+    private async queryGroups(kind: HueRequestId.room | HueRequestId.zone): Promise<void> {
+        const _res: Partial<HueZoneResponse> = await this.createAndSendMessage("GET", kind);
         if (!("data" in _res)) {
             print(_res.errors);
             throw new Error("Response not containing data");
@@ -324,21 +331,31 @@ export class HueService extends GObject.Object {
                     groupId = service.rid;
                 }
             })
-            this.hueZones[_data.metadata.name] =
+            // a room without lights
+            if (groupId === "") {
+                continue;
+            }
+            // the zones are keyed by name, a zone can be called like a room
+            let name = _data.metadata.name;
+            if (this.hueZones[name] && this.hueZones[name].id !== _data.id) {
+                name = `${name} (${kind})`;
+            }
+            this.hueZones[name] =
             {
-                name: _data.metadata.name,
+                name: name,
                 archetype: _data.metadata.rtype,
                 id: _data.id,
                 id_v1: _data.id_v1,
                 groupId: groupId,
                 on: false,
                 brightness: 0,
+                scenes: [],
+                isRoom: kind === HueRequestId.room,
             };
             const groupInfo = await this.getZoneInformation(groupId);
-            this.hueZones[_data.metadata.name].on = groupInfo.data[0].on.on;
-            this.hueZones[_data.metadata.name].brightness = groupInfo.data[0].dimming.brightness;
+            this.hueZones[name].on = groupInfo.data[0].on.on;
+            this.hueZones[name].brightness = groupInfo.data[0].dimming?.brightness ?? 0;
         }
-        return this.hueZones;
     }
 
     private async getZoneInformation(id: string): Promise<HueGroupResponse> {
@@ -349,6 +366,40 @@ export class HueService extends GObject.Object {
         }
         return _res as HueGroupResponse;
 
+    }
+
+    // fetches the scenes of all zones, "scenes-update" tells which zones have new ones
+    public async syncScenes(): Promise<void> {
+        const zones = Object.values(this.hueZones);
+        if (zones.length === 0) {
+            return;
+        }
+        const _res: Partial<HueSceneResponse> = await this.createAndSendMessage("GET", HueRequestId.scene);
+        if (!_res.data) {
+            throw new Error("Error during querying scenes");
+        }
+        for (const zone of zones) {
+            zone.scenes = _res.data
+                .filter(scene => scene.group.rid === zone.id)
+                .map(scene => ({
+                    id: scene.id,
+                    name: scene.metadata.name,
+                    active: (scene.status?.active ?? "inactive") !== "inactive",
+                    colors: sceneColors(scene),
+                }))
+                .sort((a, b) => a.name.localeCompare(b.name));
+            this.emit("scenes-update", zone.name);
+        }
+    }
+
+    // switches a zone to one of its scenes, the bridge also turns its lights on.
+    // The event stream reports the new active scene
+    public async recallScene(sceneId: string) {
+        const body = { recall: { action: "active" } };
+        const res = await this.createAndSendMessage("PUT", HueRequestId.scene, sceneId, body);
+        if (!res.data?.length) {
+            throw new Error(res.errors?.[0]?.description ?? "The bridge did not activate the scene");
+        }
     }
 
     public async setPower(on: boolean, id: string) {
@@ -477,6 +528,7 @@ export class HueService extends GObject.Object {
 
                 // catch up on changes made while the stream was down
                 this.syncZoneStates().catch(err => console.error("Hue state sync failed", err));
+                this.syncScenes().catch(err => console.error("Hue scene sync failed", err));
 
                 await this.readEventStream(dataStream, cancellable);
                 console.log("Hue event stream closed by bridge, reconnecting");
@@ -555,6 +607,10 @@ export class HueService extends GObject.Object {
         for (const entry of JSON.parse(payload)) {
             if ("data" in entry && Array.isArray(entry["data"])) {
                 for (const dataEntry of entry["data"]) {
+                    if (dataEntry["type"] === HueRequestId.scene && dataEntry["status"]?.["active"]) {
+                        this.setSceneActive(dataEntry["id"], dataEntry["status"]["active"] !== "inactive");
+                        continue;
+                    }
                     if ("type" in dataEntry && dataEntry["type"] === HueRequestId.groupedLight) {
                         const zoneId = dataEntry["owner"]["rid"];
                         const zoneName = this.findZoneName(zoneId);
@@ -575,6 +631,16 @@ export class HueService extends GObject.Object {
                         }
                     }
                 }
+            }
+        }
+    }
+
+    private setSceneActive(sceneId: string, active: boolean): void {
+        for (const zone of Object.values(this.hueZones)) {
+            const scene = zone.scenes.find(scene => scene.id === sceneId);
+            if (scene && scene.active !== active) {
+                scene.active = active;
+                this.emit("scenes-update", zone.name);
             }
         }
     }
@@ -604,6 +670,9 @@ GObject.registerClass({
         },
         "on-update": {
             param_types: [GObject.TYPE_BOOLEAN, GObject.TYPE_STRING],
+        },
+        "scenes-update": {
+            param_types: [GObject.TYPE_STRING],
         }
     }
 }, HueService);

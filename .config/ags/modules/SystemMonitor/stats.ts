@@ -21,10 +21,17 @@ export interface Sample {
     gpuPower: number | null     // W
     vramUsed: number | null     // bytes
     vramTotal: number | null
+    power: Power | null         // the whole machine, null: nothing to tell it by
     netDown: number             // bytes per second
     netUp: number
     diskRead: number
     diskWrite: number
+}
+
+export interface Power {
+    total: number               // W
+    // where it goes; null when the battery measured the total
+    parts: { cpu: number, cpuMeasured: boolean, gpu: number, rest: number } | null
 }
 
 export interface Process {
@@ -107,12 +114,31 @@ function findGpu(): { dir: string, hwmon: string | null } | null {
     return { dir: best, hwmon: hwmon ? `${best}/hwmon/${hwmon}` : null };
 }
 
+// The CPU's energy counters (RAPL, also on AMD), one per socket. Only root may
+// read them unless a tmpfiles rule allows it; without them the load has to do.
+function findCpuEnergy(): Array<{ path: string, range: number }> {
+    return list("/sys/class/powercap")
+        .filter(name => /^intel-rapl:\d+$/.test(name))
+        .map(name => `/sys/class/powercap/${name}`)
+        .filter(dir => read(`${dir}/name`)?.startsWith("package") && readNumber(`${dir}/energy_uj`) !== null)
+        .map(dir => ({ path: `${dir}/energy_uj`, range: readNumber(`${dir}/max_energy_range_uj`) ?? 0 }));
+}
+
+// the laptop's own batteries, not the ones in a mouse or headset
+function findBatteries(): string[] {
+    return list("/sys/class/power_supply")
+        .map(name => `/sys/class/power_supply/${name}`)
+        .filter(dir => read(`${dir}/type`)?.trim() === "Battery" && read(`${dir}/scope`)?.trim() !== "Device");
+}
+
+const cpuEnergy = findCpuEnergy();
+const batteries = findBatteries();
 const cpuTempPath = findCpuTemp();
 const gpu = findGpu();
 export const hasGpu = gpu !== null;
 
 // ---- counters that only ever grow; two readings make a rate
-interface Counters { time: number, busy: number, total: number, down: number, up: number, read: number, write: number }
+interface Counters { time: number, energy: number[], busy: number, total: number, down: number, up: number, read: number, write: number }
 
 function cpuTimes(): { busy: number, total: number } {
     // user nice system idle iowait irq softirq steal (guest is part of user)
@@ -122,7 +148,7 @@ function cpuTimes(): { busy: number, total: number } {
 }
 
 function readCounters(): Counters {
-    const counters: Counters = { time: GLib.get_monotonic_time() / 1e6, ...cpuTimes(), down: 0, up: 0, read: 0, write: 0 };
+    const counters: Counters = { time: GLib.get_monotonic_time() / 1e6, ...cpuTimes(), energy: cpuEnergy.map(({ path }) => readNumber(path) ?? NaN), down: 0, up: 0, read: 0, write: 0 };
     for (const line of (read("/proc/net/dev") ?? "").split("\n")) {
         const match = line.match(/^\s*([^:\s]+):\s*(.*)$/);
         // real adapters only: a VPN's traffic goes through one of them as well
@@ -171,6 +197,55 @@ function readGpu(): Pick<Sample, "gpu" | "gpuTemp" | "gpuPower" | "vramUsed" | "
     };
 }
 
+// ---- power: only the graphics card always tells what it draws, the rest is
+// estimated (W). Made for a big desktop (Ryzen 9 7950X3D). The power supply's
+// losses are left out: a wall meter shows more.
+const CPU_IDLE_POWER = 25;
+const CPU_FULL_POWER = 140;
+// the first busy cores clock highest: half the load takes more than half the power
+const CPU_POWER_CURVE = 0.6;
+// mainboard, memory, SSDs and fans
+const REST_POWER = 35;
+
+// what the batteries give, null while they don't (plugged in, or none there)
+function batteryPower(): number | null {
+    let total = 0;
+    for (const dir of batteries) {
+        if (read(`${dir}/status`)?.trim() !== "Discharging") continue;
+        const power = readNumber(`${dir}/power_now`);
+        const current = readNumber(`${dir}/current_now`);
+        const voltage = readNumber(`${dir}/voltage_now`);
+        if (power !== null) total += Math.abs(power) / 1e6;
+        else if (current !== null && voltage !== null) total += Math.abs(current) * voltage / 1e12;
+    }
+    return total > 0 ? total : null;
+}
+
+// the CPU's measured power between two readings
+function cpuPower(now: Counters, before: Counters, seconds: number): number | null {
+    if (cpuEnergy.length === 0) return null;
+    const joules = cpuEnergy.reduce((sum, { range }, index) => {
+        const used = now.energy[index] - before.energy[index];
+        // the counter starts over at the end of its range
+        return sum + (used < 0 ? used + range : used) / 1e6;
+    }, 0);
+    return Number.isFinite(joules) && joules >= 0 ? joules / seconds : null;
+}
+
+function estimatePower(load: number, measuredCpu: number | null, gpuPower: number | null): Power | null {
+    if (batteries.length > 0) {
+        // the desktop's numbers don't fit a laptop: only what its battery says
+        const total = batteryPower();
+        return total === null ? null : { total, parts: null };
+    }
+    const cpu = measuredCpu ?? CPU_IDLE_POWER + (CPU_FULL_POWER - CPU_IDLE_POWER) * load ** CPU_POWER_CURVE;
+    const card = gpuPower ?? 0;
+    return {
+        total: cpu + card + REST_POWER,
+        parts: { cpu, cpuMeasured: measuredCpu !== null, gpu: card, rest: REST_POWER },
+    };
+}
+
 // ---- sampling
 export const history: Sample[] = [];
 const listeners: Array<() => void> = [];
@@ -183,11 +258,14 @@ function sample() {
     // an adapter or disk that was unplugged takes its count along: not below 0
     const rate = (key: "down" | "up" | "read" | "write") => Math.max(0, now[key] - last[key]) / seconds;
     const total = now.total - last.total;
+    const cpu = total > 0 ? Math.min(1, Math.max(0, (now.busy - last.busy) / total)) : 0;
+    const gpuSample = readGpu();
     history.push({
-        cpu: total > 0 ? Math.min(1, Math.max(0, (now.busy - last.busy) / total)) : 0,
+        cpu,
         cpuTemp: cpuTempPath ? scaled(readNumber(cpuTempPath), 1000) : null,
         ...readMemory(),
-        ...readGpu(),
+        ...gpuSample,
+        power: estimatePower(cpu, cpuPower(now, last, seconds), gpuSample.gpuPower),
         netDown: rate("down"),
         netUp: rate("up"),
         diskRead: rate("read"),

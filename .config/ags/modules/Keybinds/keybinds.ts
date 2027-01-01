@@ -53,6 +53,7 @@ const KEY_NAMES: Record<string, string> = {
     "escape": "Esc",
     "plus": "+",
     "minus": "-",
+    "asciicircum": "^",
     "left": "←",
     "right": "→",
     "up": "↑",

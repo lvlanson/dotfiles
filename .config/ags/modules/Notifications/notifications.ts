@@ -3,6 +3,8 @@
 // polkit prompt in the top right corner of the bar's monitor; the bell island
 // in the bar opens a panel in the style of the quick settings with every
 // notification that is still open, a Do Not Disturb switch and "Clear all".
+// Several notifications of one app share a tile there: a click unfolds them,
+// its close button closes them all.
 //
 // A popup that times out only leaves the screen, the notification stays in the
 // panel until it is closed there (or by the app). Transient notifications are
@@ -32,6 +34,8 @@ const REVEAL_TIME = 200;
 
 const ICON_BELL = "󰂚";
 const ICON_BELL_DND = "󰂛";
+const ICON_FOLD = "󰅀";
+const ICON_UNFOLD = "󰅂";
 
 let notifd: Notifd.Notifd;
 
@@ -174,13 +178,24 @@ function timeText(unix: number): string {
     return then.format(then.format("%F") === today ? "%H:%M" : "%d.%m. %H:%M") ?? "";
 }
 
+function appLabel(n: Notifd.Notification): Gtk.Label {
+    return new Gtk.Label({
+        label: n.get_app_name() || "Notification",
+        cssClasses: ["nt-app"],
+        xalign: 0,
+        hexpand: true,
+        ellipsize: Pango.EllipsizeMode.END,
+    });
+}
+
 function defaultAction(n: Notifd.Notification): Notifd.Action | undefined {
     return n.get_actions().find(action => action.get_id() === "default");
 }
 
 // one notification: header (app, time, close), picture, summary, body and action pills.
-// "popup" cards float on their own, panel cards sit on the panel like tiles
-function buildCard(n: Notifd.Notification, kind: "popup" | "panel", onClick: () => void): Gtk.Box {
+// "popup" cards float on their own, "panel" cards sit on the panel like tiles,
+// "grouped" ones too, but below the tile of their app: they don't name it again
+function buildCard(n: Notifd.Notification, kind: "popup" | "panel" | "grouped", onClick: () => void): Gtk.Box {
     const card = new Gtk.Box({
         orientation: Gtk.Orientation.VERTICAL,
         spacing: 8,
@@ -191,15 +206,16 @@ function buildCard(n: Notifd.Notification, kind: "popup" | "panel", onClick: () 
     }
 
     const header = new Gtk.Box({ spacing: 8 });
-    header.append(appIconWidget(n));
+    if (kind !== "grouped") {
+        header.append(appIconWidget(n));
+        header.append(appLabel(n));
+    }
     header.append(new Gtk.Label({
-        label: n.get_app_name() || "Notification",
-        cssClasses: ["nt-app"],
+        label: timeText(n.get_time()),
+        cssClasses: ["nt-time"],
         xalign: 0,
-        hexpand: true,
-        ellipsize: Pango.EllipsizeMode.END,
+        hexpand: kind === "grouped",
     }));
-    header.append(new Gtk.Label({ label: timeText(n.get_time()), cssClasses: ["nt-time"] }));
     const close = iconButton("󰅖", { cssClasses: ["nt-close"], tooltipText: "Close" });
     close.connect("clicked", () => n.dismiss());
     header.append(close);
@@ -263,6 +279,91 @@ function buildCard(n: Notifd.Notification, kind: "popup" | "panel", onClick: () 
     card.add_controller(click);
     if (defaultAction(n)) card.add_css_class("nt-clickable");
     return card;
+}
+
+// what belongs together in the panel: everything one app sent
+function groupKey(n: Notifd.Notification): string {
+    return (n.get_app_name() || n.get_desktop_entry() || "").toLowerCase();
+}
+
+interface GroupOptions {
+    open: boolean
+    onToggle: (open: boolean) => void
+    onCloseAll: () => void
+    onCardClick: (n: Notifd.Notification) => void
+}
+
+// several notifications of one app (newest first): a tile with their number and
+// the newest (or a critical) summary, a click on it unfolds the cards below
+function buildGroup(notifications: Notifd.Notification[], options: GroupOptions): Gtk.Box {
+    const newest = notifications[0];
+    let open = options.open;
+
+    const tile = new Gtk.Box({
+        orientation: Gtk.Orientation.VERTICAL,
+        spacing: 8,
+        cssClasses: ["nt-card", "nt-item", "nt-clickable"],
+    });
+    // a critical one is not hidden behind newer ones
+    const critical = notifications.find(n => n.get_urgency() === Notifd.Urgency.CRITICAL);
+    if (critical) tile.add_css_class("nt-critical");
+
+    const header = new Gtk.Box({ spacing: 8 });
+    header.append(appIconWidget(newest));
+    header.append(appLabel(newest));
+    header.append(new Gtk.Label({ label: `${notifications.length}`, cssClasses: ["nt-count"], valign: Gtk.Align.CENTER }));
+    header.append(new Gtk.Label({ label: timeText(newest.get_time()), cssClasses: ["nt-time"] }));
+    const arrow = iconButton("", { cssClasses: ["nt-close"] });
+    header.append(arrow);
+    const close = iconButton("󰅖", { cssClasses: ["nt-close"], tooltipText: `Close all ${notifications.length}` });
+    close.connect("clicked", options.onCloseAll);
+    header.append(close);
+    tile.append(header);
+
+    const preview = new Gtk.Label({
+        label: (critical ?? newest).get_summary(),
+        cssClasses: ["nt-summary"],
+        xalign: 0,
+        maxWidthChars: 36,
+        singleLineMode: true,
+        ellipsize: Pango.EllipsizeMode.END,
+    });
+    tile.append(preview);
+
+    const cards = new Gtk.Box({ orientation: Gtk.Orientation.VERTICAL, spacing: 8, cssClasses: ["nt-group-cards"] });
+    const revealer = new Gtk.Revealer({
+        transitionType: Gtk.RevealerTransitionType.SLIDE_DOWN,
+        transitionDuration: REVEAL_TIME,
+        child: cards,
+    });
+
+    const show = () => {
+        // the cards (and their pictures) are only made once they are looked at
+        if (open && !cards.get_first_child()) {
+            for (const n of notifications) {
+                cards.append(buildCard(n, "grouped", () => options.onCardClick(n)));
+            }
+        }
+        arrow.icon.set_label(open ? ICON_FOLD : ICON_UNFOLD);
+        arrow.set_tooltip_text(open ? "Fold" : "Unfold");
+        preview.set_visible(!open);
+        revealer.set_reveal_child(open);
+    };
+    const toggle = () => {
+        open = !open;
+        options.onToggle(open);
+        show();
+    };
+    arrow.connect("clicked", toggle);
+    const click = new Gtk.GestureClick();
+    click.connect("released", toggle);
+    tile.add_controller(click);
+    show();
+
+    const group = new Gtk.Box({ orientation: Gtk.Orientation.VERTICAL });
+    group.append(tile);
+    group.append(revealer);
+    return group;
 }
 
 interface Popup {
@@ -415,6 +516,9 @@ export default class Notifications extends Island {
     private empty: Gtk.Box
     private dndButton: Gtk.Button & { icon: IconLabel }
     private clearButton: Gtk.Button
+    // the apps whose notifications are unfolded, the panel is rebuilt a lot
+    private openGroups = new Set<string>()
+    private closing = false
 
     constructor() {
         super(ICON_BELL);
@@ -425,9 +529,7 @@ export default class Notifications extends Island {
         const header = new Gtk.Box({ spacing: 6 });
         header.append(new Gtk.Label({ label: "Notifications", cssClasses: ["qs-title"], hexpand: true, xalign: 0 }));
         this.clearButton = new Gtk.Button({ label: "Clear all", cssClasses: ["qs-pill"], valign: Gtk.Align.CENTER });
-        this.clearButton.connect("clicked", () => {
-            for (const n of notifd.get_notifications()) n.dismiss();
-        });
+        this.clearButton.connect("clicked", () => this.closeAll(notifd.get_notifications()));
         this.dndButton = iconButton("", { cssClasses: ["qs-power"] });
         this.dndButton.connect("clicked", () => notifd.set_dont_disturb(!notifd.get_dont_disturb()));
         header.append(this.clearButton);
@@ -457,9 +559,21 @@ export default class Notifications extends Island {
         this.sync();
     }
 
+    // closes many at once, the panel is rebuilt once and not for each of them
+    private closeAll(notifications: Notifd.Notification[]) {
+        this.closing = true;
+        try {
+            for (const n of notifications) n.dismiss();
+        } finally {
+            this.closing = false;
+        }
+        this.sync();
+    }
+
     private sync() {
+        if (this.closing) return;
         const dnd = notifd.get_dont_disturb();
-        const notifications = notifd.get_notifications().sort((a, b) => b.get_time() - a.get_time());
+        const notifications = notifd.get_notifications().sort((a, b) => b.get_time() - a.get_time() || b.get_id() - a.get_id());
         const count = notifications.length;
 
         const streaming = isStreaming();
@@ -481,9 +595,29 @@ export default class Notifications extends Island {
                 this.list.remove(child);
                 child = next;
             }
+            const onCardClick = (n: Notifd.Notification) => {
+                if (defaultAction(n)) this.popover!.popdown();
+            };
+            // sorted by time already, so the app with the newest one comes first
+            const groups = new Map<string, Notifd.Notification[]>();
             for (const n of notifications) {
-                this.list.append(buildCard(n, "panel", () => {
-                    if (defaultAction(n)) this.popover!.popdown();
+                const key = groupKey(n);
+                groups.set(key, [...(groups.get(key) ?? []), n]);
+            }
+            // an app that is down to one notification starts folded again
+            for (const key of this.openGroups) {
+                if ((groups.get(key)?.length ?? 0) < 2) this.openGroups.delete(key);
+            }
+            for (const [key, members] of groups) {
+                if (members.length === 1) {
+                    this.list.append(buildCard(members[0], "panel", () => onCardClick(members[0])));
+                    continue;
+                }
+                this.list.append(buildGroup(members, {
+                    open: this.openGroups.has(key),
+                    onToggle: open => open ? this.openGroups.add(key) : this.openGroups.delete(key),
+                    onCloseAll: () => this.closeAll(members),
+                    onCardClick,
                 }));
             }
         }

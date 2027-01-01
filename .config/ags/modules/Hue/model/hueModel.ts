@@ -39,6 +39,50 @@ export interface HueZone {
     groupId: string;
     on: boolean;
     brightness: number;
+    scenes: HueScene[];
+    // rooms are listed next to the zones, but overlap with them
+    isRoom: boolean;
+}
+
+// a preset of a zone
+export interface HueScene {
+    id: string;
+    name: string;
+    active: boolean;
+    // CSS colors
+    colors: string[];
+}
+
+// a color as the bridge describes it: CIE xy, a white in mirek, or a gradient
+export interface HueColorSource {
+    color?: { xy: { x: number; y: number } };
+    color_temperature?: { mirek: number | null };
+    gradient?: { points: Array<{ color: { xy: { x: number; y: number } } }> };
+}
+
+export interface HueSceneResponse {
+    errors: Array<{ description: string }>;
+    data: Array<{
+        id: string;
+        metadata: {
+            name: string;
+        };
+        // the zone or room the scene belongs to
+        group: {
+            rid: string;
+            rtype: string;
+        };
+        status?: HueSceneStatus;
+        palette?: {
+            color?: HueColorSource[];
+            color_temperature?: HueColorSource[];
+        };
+        actions?: Array<{ action: HueColorSource }>;
+    }>;
+}
+
+export interface HueSceneStatus {
+    active: "inactive" | "static" | "dynamic_palette";
 }
 
 export interface HueZoneResponse {
@@ -93,6 +137,7 @@ export enum HueRequestId {
     room = "room",
     zone = "zone",
     groupedLight = "grouped_light",
+    scene = "scene",
     api = "api",
     stream = "stream",
 };

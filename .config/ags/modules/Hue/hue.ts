@@ -1,7 +1,10 @@
 import Gio from "gi://Gio?version=2.0";
 import GObject from "gi://GObject?version=2.0";
 import Gtk from "gi://Gtk?version=4.0";
+import Pango from "gi://Pango?version=1.0";
 import { HueService, sleep } from "./controller/hueController";
+import { HueScene, HueZone } from "./model/hueModel";
+import { ColorStrip } from "./sceneColors";
 import { timeout, Timer } from "ags/time";
 
 Gio._promisify(Gio.File.prototype, "load_contents_async", "load_contents_finish");
@@ -12,6 +15,11 @@ const hueServiceStates = {
     discover: "discover",
     light: "light",
 }
+
+// scene buttons per row
+const SCENE_COLUMNS = 3;
+// a tab with more content scrolls
+const TAB_MAX_HEIGHT = 555;
 
 // the hue menu: bridge discovery, pairing and one control per zone,
 // used as the Lights page of the quick settings panel (or in the Hue island below)
@@ -76,6 +84,9 @@ export class HueMenu extends Gtk.Box {
             // events can arrive before the light menu is built
             this.zoneControls[zoneName]?.setBrightnessSlider(val);
         });
+        this.hueService.connect("scenes-update", (_, zoneName) => {
+            this.zoneControls[zoneName]?.setScenes(this.hueService.zones[zoneName].scenes);
+        });
         this.hueService.connect("on-update", async (_, on, zoneName) => {
             this.emitSummary();
             const zoneControl = this.zoneControls[zoneName];
@@ -104,18 +115,28 @@ export class HueMenu extends Gtk.Box {
     public refresh() {
         if (this.hueService.ready) {
             this.menuStack.set_visible_child_name(hueServiceStates.light);
+            // picks up scenes added or renamed in the Hue app
+            this.syncScenes();
         } else {
             this.menuStack.set_visible_child_name(hueServiceStates.discover);
         }
     }
 
-    // all lights off while any zone is on, otherwise the zones that were on
+    private async syncScenes() {
+        try {
+            await this.hueService.syncScenes();
+        } catch (err) {
+            this.showError("Requesting Scenes", err as Error);
+        }
+    }
+
+    // all zones off while any zone is on, otherwise the zones that were on
     // before (or all of them) on again; the bridge's events update the widgets.
     // false: no bridge is paired
     public togglePower(): boolean {
         if (!this.hueService.ready) return false;
         if (this.switching) return true;
-        const zones = Object.values(this.hueService.zones);
+        const zones = this.switchableZones();
         const lit = zones.filter(zone => zone.on).map(zone => zone.name);
         const on = lit.length === 0;
         let targets = lit;
@@ -127,6 +148,12 @@ export class HueMenu extends Gtk.Box {
         }
         this.switchZones(targets, on);
         return true;
+    }
+
+    // without the rooms: they count as on when any of their lights is, so
+    // switching one on again would also light what was off before
+    private switchableZones(): HueZone[] {
+        return Object.values(this.hueService.zones).filter(zone => !zone.isRoom);
     }
 
     private async switchZones(names: string[], on: boolean) {
@@ -146,7 +173,7 @@ export class HueMenu extends Gtk.Box {
             this.emit("summary", 0, -1);
             return;
         }
-        const zones = Object.values(this.hueService.zones);
+        const zones = this.switchableZones();
         this.emit("summary", zones.filter(zone => zone.on).length, zones.length);
     }
 
@@ -169,6 +196,39 @@ export class HueMenu extends Gtk.Box {
             child = next;
         }
         this.zoneControls = {};
+
+        // rooms and zones on a tab each. Only the content below the tabs scrolls,
+        // so they are always in reach
+        const pages = new Gtk.Stack({ vhomogeneous: false, interpolateSize: true });
+        const tabs = new Gtk.Box({ cssClasses: ["hue-tabs"], homogeneous: true });
+        const newPage = () => new Gtk.Box({ orientation: Gtk.Orientation.VERTICAL, spacing: 20 });
+        const rooms = newPage();
+        const zones = newPage();
+        const tabButtons = ([["Rooms", rooms], ["Zones", zones]] as const).map(([label, page]) => {
+            const scroll = new Gtk.ScrolledWindow({
+                hscrollbarPolicy: Gtk.PolicyType.NEVER,
+                propagateNaturalHeight: true,
+                maxContentHeight: TAB_MAX_HEIGHT,
+                overlayScrolling: false,
+                cssClasses: ["qs-scroll", "hue-scroll"],
+            });
+            scroll.set_child(page);
+            pages.add_child(scroll);
+            const button = new Gtk.Button({ label, cssClasses: ["hue-tab"], hexpand: true });
+            button.connect("clicked", () => pages.set_visible_child(scroll));
+            tabs.append(button);
+            return { button, scroll };
+        });
+        const syncTabs = () => {
+            for (const { button, scroll } of tabButtons) {
+                if (pages.get_visible_child() === scroll) button.add_css_class("hue-tab-on");
+                else button.remove_css_class("hue-tab-on");
+            }
+        };
+        pages.connect("notify::visible-child", syncTabs);
+        syncTabs();
+        this.lightMenu.append(tabs);
+        this.lightMenu.append(pages);
 
         this.hueService.queryZones().then((_zones) => {
             Object.keys(_zones).forEach((zone) => {
@@ -200,8 +260,21 @@ export class HueMenu extends Gtk.Box {
                         }
                     }
                 });
-                this.lightMenu.append(zoneControl);
+                zoneControl.connect("scene-selected", async (_, sceneId) => {
+                    try {
+                        await this.hueService.recallScene(sceneId);
+                    } catch (err) {
+                        this.showError("Scene", err as Error);
+                    }
+                });
+                (_zones[zone].isRoom ? rooms : zones).append(zoneControl);
             });
+            // nothing to pick with only one kind
+            const hasRooms = rooms.get_first_child() !== null;
+            const hasZones = zones.get_first_child() !== null;
+            tabs.set_visible(hasRooms && hasZones);
+            if (!hasRooms) pages.set_visible_child(tabButtons[1].scroll);
+            this.syncScenes();
             this.emitSummary();
         }).catch((err) => {
             this.showError("Requesting Zones", err);
@@ -290,6 +363,10 @@ class HueZoneControl extends Gtk.Box {
     private toggle: Gtk.Switch
     private slider: Gtk.Scale
     private sliderLabelBox: Gtk.Box
+    private sceneGrid: Gtk.Grid
+    private sceneButtons: Record<string, Gtk.Button> = {}
+    // the scenes the buttons were built for
+    private sceneKey: string = ""
     private updatingBrightness: boolean = false
     private brightnessTimer?: Timer
 
@@ -321,6 +398,15 @@ class HueZoneControl extends Gtk.Box {
         this.slider.set_hexpand(true);
         this.slider.set_value(brightness);
         this.slider.add_css_class("qs-scale");
+        // the mouse wheel scrolls the page, also with the pointer on a slider:
+        // switch off the scale's own scroll controller
+        const controllers = this.slider.observe_controllers();
+        for (let i = 0; i < controllers.get_n_items(); i++) {
+            const controller = controllers.get_item(i);
+            if (controller instanceof Gtk.EventControllerScroll) {
+                controller.set_propagation_phase(Gtk.PropagationPhase.NONE);
+            }
+        }
 
         this.toggle.connect("state-set", (_, state) => {
             this.emit("toggled", state, zoneId);
@@ -352,6 +438,57 @@ class HueZoneControl extends Gtk.Box {
         this.sliderLabelBox.append(this.toggle);
         this.append(this.sliderLabelBox);
         this.append(this.slider);
+
+        this.sceneGrid = new Gtk.Grid({
+            columnHomogeneous: true,
+            columnSpacing: 6,
+            rowSpacing: 6,
+            visible: false,
+        });
+        this.append(this.sceneGrid);
+    }
+
+    // one button per scene, the active one lit up; hidden for zones without scenes
+    public setScenes(scenes: HueScene[]) {
+        const key = JSON.stringify(scenes.map(scene => [scene.id, scene.name, scene.colors]));
+        if (key !== this.sceneKey) {
+            this.sceneKey = key;
+            this.buildSceneButtons(scenes);
+        }
+        for (const scene of scenes) {
+            const button = this.sceneButtons[scene.id];
+            if (scene.active) button.add_css_class("hue-scene-active");
+            else button.remove_css_class("hue-scene-active");
+        }
+    }
+
+    private buildSceneButtons(scenes: HueScene[]) {
+        let child = this.sceneGrid.get_first_child();
+        while (child) {
+            const next = child.get_next_sibling();
+            this.sceneGrid.remove(child);
+            child = next;
+        }
+        this.sceneButtons = {};
+        scenes.forEach((scene, i) => {
+            const button = new Gtk.Button({ cssClasses: ["hue-scene"], tooltipText: scene.name });
+            const content = new Gtk.Box({ orientation: Gtk.Orientation.VERTICAL, spacing: 5 });
+            content.append(new Gtk.Label({
+                label: scene.name,
+                ellipsize: Pango.EllipsizeMode.END,
+                maxWidthChars: 14,
+            }));
+            content.append(new ColorStrip(scene.colors));
+            button.set_child(content);
+            button.connect("clicked", () => this.emit("scene-selected", scene.id));
+            this.sceneButtons[scene.id] = button;
+            this.sceneGrid.attach(button, i % SCENE_COLUMNS, Math.floor(i / SCENE_COLUMNS), 1, 1);
+        });
+        // empty cells keep the buttons of a short first row at the same width
+        for (let i = scenes.length; i < SCENE_COLUMNS; i++) {
+            this.sceneGrid.attach(new Gtk.Box(), i, 0, 1, 1);
+        }
+        this.sceneGrid.set_visible(scenes.length > 0);
     }
 
     public get zone(): string {
@@ -399,6 +536,9 @@ GObject.registerClass({
                 GObject.TYPE_INT,
                 GObject.TYPE_STRING,
             ]
+        },
+        "scene-selected": {
+            param_types: [GObject.TYPE_STRING],
         },
     }
 }, HueZoneControl)

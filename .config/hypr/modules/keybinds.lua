@@ -70,16 +70,16 @@ hl.bind(
 	hl.dsp.window.swap({ direction = "right" }),
 	desc("Windows: Swap with the one left / down / up / right")
 )
-hl.bind(mainMod .. " + ALT + H", function()
+hl.bind(mainMod .. " + SHIFT + H", function()
 	monitors.focus_direction("left")
 end, desc("Windows: Focus the one left / down / up / right"))
-hl.bind(mainMod .. " + ALT + J", function()
+hl.bind(mainMod .. " + SHIFT + J", function()
 	monitors.focus_direction("down")
 end, desc("Windows: Focus the one left / down / up / right"))
-hl.bind(mainMod .. " + ALT + K", function()
+hl.bind(mainMod .. " + SHIFT + K", function()
 	monitors.focus_direction("up")
 end, desc("Windows: Focus the one left / down / up / right"))
-hl.bind(mainMod .. " + ALT + L", function()
+hl.bind(mainMod .. " + SHIFT + L", function()
 	monitors.focus_direction("right")
 end, desc("Windows: Focus the one left / down / up / right"))
 -- move a window by holding SUPER and dragging it
@@ -109,6 +109,12 @@ for n = 1, 4 do
 		monitors.focus_monitor(n)
 	end, desc("Workspaces: Go to monitor (left to right)"))
 end
+-- SUPER + ^             back to the workspace focused before on this monitor
+hl.bind(
+	mainMod .. " + asciicircum",
+	hl.dsp.focus({ workspace = "previous_per_monitor" }),
+	desc("Workspaces: Back to the previous workspace")
+)
 -- scroll through the workspaces in use on the focused monitor
 hl.bind(
 	mainMod .. " + mouse_down",
@@ -159,6 +165,7 @@ hl.bind("XF86AudioNext", hl.dsp.exec_cmd("playerctl next"), desc("Media: Next tr
 hl.bind("XF86AudioPrev", hl.dsp.exec_cmd("playerctl previous"), desc("Media: Previous track", { locked = true }))
 hl.bind("XF86AudioStop", hl.dsp.exec_cmd("playerctl stop"), desc("Media: Stop", { locked = true }))
 hl.bind(mainMod .. " + SHIFT + A", hl.dsp.exec_cmd("ags request visualizer"), desc("Media: Show / hide the visualizer"))
+hl.bind(mainMod .. " + CTRL + A", hl.dsp.exec_cmd("ags request quicksettings output"), desc("Media: Volume mixer"))
 hl.bind(
 	"XF86AudioRaiseVolume",
 	hl.dsp.exec_cmd("wpctl set-volume -l 1.4 @DEFAULT_AUDIO_SINK@ 2.5%+"),
@@ -193,13 +200,8 @@ hl.bind(
 
 -- SYSTEM
 hl.bind(mainMod .. " + CTRL + L", function()
-	hl.dispatch(
-		hl.dsp.exec_cmd(
-			"ln -sfr `awww query | sed 's|.*image:||' | sort -u | head -n 1 | tr -d '\n\r '` ~/.config/wallpaper/current_wp.jpg"
-		)
-	)
 	-- no second instance if the screen is already locked
-	hl.dispatch(hl.dsp.exec_cmd("pidof hyprlock || hyprlock"))
+	hl.dispatch(hl.dsp.exec_cmd("~/.config/hypr/scripts/update-lock-wallpaper.sh; pidof hyprlock || hyprlock"))
 end, desc("System: Lock screen"))
 hl.bind(mainMod .. " + Escape", hl.dsp.exec_cmd("systemctl suspend"), desc("System: Suspend"))
 hl.bind(

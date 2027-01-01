@@ -20,8 +20,9 @@ export interface Settings {
     monitorMemory: boolean
     monitorGpu: boolean
     monitorTemp: boolean
+    monitorPower: boolean
     monitorNetwork: boolean
-    monitorGraphs: boolean      // how it shows them (not the temperature): graph, number or both
+    monitorGraphs: boolean      // how it shows them (not the temperature and power): graph, number or both
     monitorNumbers: boolean
     visualizer: boolean         // the spectrum island (SUPER + SHIFT + A)
     visualizerHyper: boolean    // its bars always glow (right click on it)
@@ -52,6 +53,7 @@ const DEFAULTS: Settings = {
     monitorMemory: true,
     monitorGpu: false,
     monitorTemp: true,
+    monitorPower: true,
     monitorNetwork: true,
     monitorGraphs: true,
     monitorNumbers: true,

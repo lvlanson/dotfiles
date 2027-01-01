@@ -56,6 +56,22 @@
   font-weight: bold;
 }
 
+// how many notifications an app's tile stands for
+.nt-count {
+  min-width: 10px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: bold;
+  background-color: variables.$bg-color;
+  color: variables.$highlight-color;
+}
+
+// the unfolded cards hang below their app's tile, a bit indented
+.nt-group-cards {
+  padding: 8px 0 0 14px;
+}
+
 .nt-close {
   all: unset;
   min-width: 22px;

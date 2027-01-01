@@ -13,3 +13,7 @@ require("modules.appearance")
 require("modules.layouts")
 require("modules.plugins")
 require("modules.device-settings")
+
+-- >>> nautilus-designer >>>
+require("nautilus-designer")
+-- <<< nautilus-designer <<<

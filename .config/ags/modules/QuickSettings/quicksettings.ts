@@ -14,6 +14,8 @@ import IconLabel, { iconButton, tabular } from "../iconLabel";
 import { toggleSettings } from "../Settings/settings";
 import { HueMenu } from "../Hue/hue";
 import { AudioDevices, BluetoothDevices, audioNames, endpointName } from "./devices";
+import { AppMixer } from "./mixer";
+import { percent, VOLUME_ICONS, volumeIcon } from "./volume";
 import { network, strengthIcon, WIFI_OFF, wifiDevice, WifiNetworks } from "./wifi";
 import { getSettings, onSettingsChanged } from "../Settings/store";
 import { MediaPlayers } from "../Media/media";
@@ -24,21 +26,9 @@ const audio = AstalWp.get_default()!.get_audio()!;
 // how long shut down and restart must be held
 const HOLD_TIME = 1000;
 
-const LOCK_CMD = "ln -sfr \"$(awww query | sed 's|.*image:||' | sort -u | head -n 1 | tr -d '\\n\\r ')\" ~/.config/wallpaper/current_wp.jpg; pidof hyprlock || hyprlock";
+const LOCK_CMD = "~/.config/hypr/scripts/update-lock-wallpaper.sh; pidof hyprlock || hyprlock";
 
-const VOLUME_ICONS = ["󰝟", "󰕿", "󰖀", "󰕾"];
 const MIC_ICONS = ["󰍭", "󰍬"];
-
-function volumeIcon(volume: number, mute: boolean): string {
-    if (mute) return "󰝟";
-    if (volume < 0.34) return "󰕿";
-    if (volume < 0.67) return "󰖀";
-    return "󰕾";
-}
-
-function percent(value: number): string {
-    return `${Math.round(value * 100)}%`;
-}
 
 // the island's level in tabular digits (all as wide as each other): the
 // number doesn't shift sideways when one digit changes, 41% -> 45%
@@ -184,7 +174,7 @@ class EndpointSlider {
 
 let instance: QuickSettings | null = null;
 
-// `ags request quicksettings [wifi]`: opens / closes the panel, optionally on a page
+// `ags request quicksettings [wifi|output]`: opens / closes the panel, optionally on a page
 export function toggleQuickSettings(page?: string) {
     instance?.toggle(page);
 }
@@ -199,6 +189,7 @@ export default class QuickSettings extends Island {
     private lightsTile: Tile
     private btDevices: BluetoothDevices
     private outputs: AudioDevices
+    private mixer: AppMixer
     private inputs: AudioDevices
     private hueMenu: HueMenu
     private islandParts: Gtk.Box
@@ -239,13 +230,14 @@ export default class QuickSettings extends Island {
         this.btDevices = new BluetoothDevices();
         this.outputs = new AudioDevices("speaker");
         this.inputs = new AudioDevices("microphone");
+        this.mixer = new AppMixer();
         this.hueMenu = new HueMenu();
         instance = this;
         this.wifiPage = new WifiNetworks();
         this.stack.add_named(this.subPage("Wi-Fi", this.wifiPage), "wifi");
         this.stack.add_named(this.subPage("Bluetooth", this.btDevices), "bluetooth");
-        this.stack.add_named(this.subPage("Lights", this.hueMenu), "lights");
-        this.stack.add_named(this.subPage("Output", this.outputs), "output");
+        this.stack.add_named(this.subPage("Lights", this.hueMenu, false), "lights");
+        this.stack.add_named(this.subPage("Output", this.outputPage()), "output");
         this.stack.add_named(this.subPage("Input", this.inputs), "input");
 
         // main page
@@ -313,6 +305,7 @@ export default class QuickSettings extends Island {
             this.inputs.cancelRenames();
             this.outputs.collapseHidden();
             this.inputs.collapseHidden();
+            this.mixer.collapse();
         });
     }
 
@@ -326,7 +319,21 @@ export default class QuickSettings extends Island {
         if (page === "wifi") {
             this.wifiPage.open();
             this.stack.set_visible_child_name("wifi");
+        } else if (page === "output") {
+            this.stack.set_visible_child_name("output");
         }
+    }
+
+    // the applications' volumes above the output devices
+    private outputPage(): Gtk.Box {
+        const page = new Gtk.Box({ orientation: Gtk.Orientation.VERTICAL, spacing: 8 });
+        page.append(this.mixer);
+        // without applications the devices are alone and need no caption
+        const caption = new Gtk.Label({ label: "DEVICES", xalign: 0, cssClasses: ["qs-section"] });
+        this.mixer.bind_property("visible", caption, "visible", GObject.BindingFlags.SYNC_CREATE);
+        page.append(caption);
+        page.append(this.outputs);
+        return page;
     }
 
     private mainPage(): Gtk.Box {
@@ -362,8 +369,8 @@ export default class QuickSettings extends Island {
         return page;
     }
 
-    // a sub-page with a back button
-    private subPage(title: string, content: Gtk.Widget): Gtk.Box {
+    // a sub-page with a back button. scrolls: false for content that scrolls by itself
+    private subPage(title: string, content: Gtk.Widget, scrolls = true): Gtk.Box {
         const page = new Gtk.Box({ orientation: Gtk.Orientation.VERTICAL, spacing: 12 });
         const header = new Gtk.Box({ spacing: 8 });
         const back = new Gtk.Button({ label: "‹", cssClasses: ["qs-back"], tooltipText: "Back" });
@@ -371,11 +378,18 @@ export default class QuickSettings extends Island {
         header.append(back);
         header.append(new Gtk.Label({ label: title, cssClasses: ["qs-title"], xalign: 0 }));
         page.append(header);
+        if (!scrolls) {
+            page.append(content);
+            return page;
+        }
 
         const scroll = new Gtk.ScrolledWindow({
             hscrollbarPolicy: Gtk.PolicyType.NEVER,
             propagateNaturalHeight: true,
             maxContentHeight: 420,
+            // the scrollbar gets its own space instead of covering the content
+            overlayScrolling: false,
+            cssClasses: ["qs-scroll"],
         });
         scroll.set_child(content);
         page.append(scroll);

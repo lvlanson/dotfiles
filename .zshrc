@@ -1,12 +1,7 @@
 # Created by Zap installer
 [ -f "${XDG_DATA_HOME:-$HOME/.local/share}/zap/zap.zsh" ] && source "${XDG_DATA_HOME:-$HOME/.local/share}/zap/zap.zsh"
 # Lines configured by zsh-newuser-install
-HISTFIL=~/.histfile
-HISTSIZE=5000
-SAVEHIST=1000
 setopt extendedglob
-bindkey -v
-export KEYTIMEOUT=1
 # End of lines configured by zsh-newuser-install
 
 # Loading OH MY ZSH
@@ -24,6 +19,16 @@ plug "MichaelAquilina/zsh-you-should-use"
 
 source $ZSH/oh-my-zsh.sh
 
+source <(fzf --zsh)
+
+# Up/down search history for what's already typed
+bindkey '^[[A' history-substring-search-up
+bindkey '^[OA' history-substring-search-up
+bindkey '^[[B' history-substring-search-down
+bindkey '^[OB' history-substring-search-down
+
+export EDITOR=nvim VISUAL=nvim
+
 ################
 ### Settings ###
 ################
@@ -33,8 +38,6 @@ alias ls="eza --icons --group-directories-first"
 alias la="ls -la"
 alias cat=bat
 alias du=dust
-alias find=fd
-alias ps=procs
 # alias tldr=tealdeer
 
 # make !! execute last command on enter

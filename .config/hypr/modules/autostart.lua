@@ -1,7 +1,7 @@
 local monitors = require("modules.monitors")
 
 hl.on("hyprland.start", function()
-	-- initiate systemd services
+	-- initiate systemd services (the target also starts awww-daemon, the wallpaper)
 	-- hand the whole session environment (HYPRLAND_INSTANCE_SIGNATURE, DISPLAY,
 	-- XDG_SESSION_TYPE, ...) to dbus and systemd, so portals and services
 	-- started by them can reach Hyprland; --systemd covers import-environment
@@ -20,8 +20,6 @@ hl.on("hyprland.start", function()
 	hl.dispatch(hl.dsp.exec_cmd(bar))
 	-- app launcher service: walker opens instantly and keeps its state
 	hl.dispatch(hl.dsp.exec_cmd(walker))
-	-- start wallpaper daemon
-	hl.dispatch(hl.dsp.exec_cmd(awww_daemon))
 	-- shelly
 	hl.dispatch(hl.dsp.exec_cmd("GTK_THEME=Adwaita-dark shelly-notifications &"))
 	-- mullvad-vpn: only shows its tray icon if the tray (ags) is up before it starts

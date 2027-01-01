@@ -5,6 +5,8 @@ local config = wezterm.config_builder()
 -- Appearance
 config.color_scheme = "neobones_dark"
 config.enable_tab_bar = false
+-- only the background is transparent, text stays solid (Hyprland blurs behind it)
+config.window_background_opacity = 0.6
 
 -- Font
 config.font = wezterm.font_with_fallback({ "GeistMono Nerd Font Mono", "Symbols Nerd Font Mono" })

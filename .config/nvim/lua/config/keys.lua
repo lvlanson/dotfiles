@@ -6,6 +6,8 @@ local keymap = vim.keymap
 
 -- escaping terminal easier
 keymap.set("t", "<Esc>", [[<C-\><C-n>]], { noremap = true })
+keymap.set("t", "<C-q>", [[<C-\><C-n>]], { desc = "Leave terminal mode" })
+keymap.set("n", "<leader>tt", "<cmd>15split<CR><cmd>term<CR><cmd>startinsert<CR>", { desc = "Terminal split" })
 
 -- buffer handling
 keymap.set("n", "<Leader>h", "<cmd>bprevious<CR>", { desc = "Previous Buffer" })
@@ -17,6 +19,12 @@ keymap.set("n", "<C-h>", "<C-w>h", { desc = "Move to left split" })
 keymap.set("n", "<C-j>", "<C-w>j", { desc = "Move to down split" })
 keymap.set("n", "<C-k>", "<C-w>k", { desc = "Move to up split" })
 keymap.set("n", "<C-l>", "<C-w>l", { desc = "Move to right split" })
+
+-- resizing splits
+keymap.set("n", "<C-Up>", "<cmd>resize +2<CR>", { desc = "Increase split height" })
+keymap.set("n", "<C-Down>", "<cmd>resize -2<CR>", { desc = "Decrease split height" })
+keymap.set("n", "<C-Right>", "<cmd>vertical resize +4<CR>", { desc = "Increase split width" })
+keymap.set("n", "<C-Left>", "<cmd>vertical resize -4<CR>", { desc = "Decrease split width" })
 
 -- copying and pasting to system
 keymap.set({ "n", "v" }, "<leader>y", '"+y', { desc = "Copy to Clipboard" })
