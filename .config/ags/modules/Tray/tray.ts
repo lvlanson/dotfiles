@@ -4,6 +4,36 @@ import Gio from "gi://Gio?version=2.0";
 import GLib from "gi://GLib?version=2.0";
 import Gtk from "gi://Gtk?version=4.0"
 import GObject from "gnim/gobject";
+import { onPassedClick, passClick, takeKeyboard } from "../island";
+
+// the app's name as people write it: Electron apps have none, only an id
+// ("discord_status_icon_1"), others leave out the space ("TelegramDesktop")
+function appName(item: AstalTray.TrayItem): string {
+    const name = (item.get_title() || item.get_id() || "").replace(/_status_icon_\d+$/, "");
+    const tooltip = item.get_tooltip_text() ?? "";
+    const plain = (text: string) => text.toLowerCase().replace(/\s/g, "");
+    if (plain(tooltip) === plain(name)) return tooltip;
+    return name.charAt(0).toUpperCase() + name.slice(1);
+}
+
+// shows the menu below a heading with the app's name. The heading is the label of
+// the first section: a menu inside another one is drawn without its separators
+// and with entries twice. Some apps start with their own name, they need none.
+function showWithTitle(menu: Gtk.PopoverMenu, item: AstalTray.TrayItem, model: Gio.MenuModel) {
+    const name = appName(item);
+    const titled = new Gio.Menu();
+    for (let i = 0; i < model.get_n_items(); i++) {
+        const entry = Gio.MenuItem.new_from_model(model, i);
+        if (i === 0) {
+            const section = model.get_item_link(0, "section");
+            const first = section && section.get_n_items() > 0 ? section.get_item_attribute_value(0, "label", null)?.get_string()[0] : null;
+            if (!section) titled.append_section(name, new Gio.Menu());
+            else if (first !== name) entry.set_label(name);
+        }
+        titled.append_item(entry);
+    }
+    menu.set_menu_model(titled);
+}
 
 export default class Tray extends Gtk.Box {
 
@@ -12,7 +42,7 @@ export default class Tray extends Gtk.Box {
     private menuCleanups: Map<string, () => void>
 
     constructor() {
-        super();
+        super({ visible: false });
 
         this.tray = AstalTray.get_default();
         this.tray.connect("item-added", (_, itemId: string) => { this.addItem(itemId) });
@@ -37,7 +67,6 @@ export default class Tray extends Gtk.Box {
         const menu = Gtk.PopoverMenu.new_from_model(trayItem.menuModel);
         menu.set_has_arrow(false);
         menu.set_halign(Gtk.Align.BASELINE_CENTER);
-        menu.set_margin_bottom(100);
         // styled in bar.scss (TRAY MENUS)
         menu.add_css_class("tray-popover");
 
@@ -46,6 +75,35 @@ export default class Tray extends Gtk.Box {
         this.menuCleanups.set(itemId, this.keepMenuFresh(itemId, trayItem, trayBtn, menu));
         this.trayItems.set(itemId, trayBtn);
         this.append(trayBtn);
+        this.set_visible(true);
+
+        const syncTooltip = () => {
+            trayBtn.set_tooltip_text(trayItem.get_tooltip_text() || trayItem.get_title() || null);
+        };
+        for (const prop of ["tooltip-text", "title"]) trayItem.connect(`notify::${prop}`, syncTooltip);
+        syncTooltip();
+        // left click opens the app, right click its menu. Some only have the menu
+        const click = new Gtk.GestureClick({ button: 0, propagationPhase: Gtk.PropagationPhase.CAPTURE });
+        // false: GTK opens the menu itself
+        const press = (button: number): boolean => {
+            if (button === 1 && !trayItem.get_is_menu()) trayItem.activate(0, 0);
+            else if (button === 3) trayBtn.popup();
+            else {
+                if (button === 2) trayItem.secondary_activate(0, 0);
+                return false;
+            }
+            return true;
+        };
+        click.connect("pressed", (gesture) => {
+            if (press(gesture.get_current_button())) gesture.set_state(Gtk.EventSequenceState.CLAIMED);
+        });
+        // the click that closed another panel
+        onPassedClick(trayBtn, button => {
+            if (!press(button)) trayBtn.popup();
+        });
+        takeKeyboard(trayBtn, menu);
+        menu.connect("closed", () => passClick(trayBtn));
+        trayBtn.add_controller(click);
     }
 
     // appmenu-glib-translator never re-enables a menu entry once it was disabled
@@ -70,10 +128,21 @@ export default class Tray extends Gtk.Box {
                 object_path: trayItem.menuPath,
             });
             importer = next;
+            // the entries arrive bit by bit: shown once they are complete
+            let pending = 0;
+            const show = () => {
+                if (pending) return;
+                pending = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 30, () => {
+                    pending = 0;
+                    if (importer === next && next.model) showWithTitle(menu, trayItem, next.model);
+                    return GLib.SOURCE_REMOVE;
+                });
+            };
             const apply = () => {
                 if (importer !== next || !next.model) return;
                 trayBtn.insert_action_group("dbusmenu", next.action_group);
-                menu.set_menu_model(next.model);
+                next.model.connect("items-changed", show);
+                show();
             };
             next.connect("notify::model", apply);
             next.connect("notify::action-group", apply);
@@ -113,6 +182,7 @@ export default class Tray extends Gtk.Box {
         if (this.trayItems.has(itemId)) {
             this.remove(this.trayItems.get(itemId)!);
             this.trayItems.delete(itemId);
+            this.set_visible(this.trayItems.size > 0);
         }
     }
 }

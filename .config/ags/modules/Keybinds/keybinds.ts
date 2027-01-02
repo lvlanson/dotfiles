@@ -4,13 +4,11 @@
 // binds with the same description are merged into one row (SUPER + 1 … 9).
 // Full-screen overlay on the focused monitor with exclusive keyboard focus;
 // type to filter, Escape / SUPER + F1 / a click outside closes it.
-import { Gdk, Gtk } from "ags/gtk4";
-import app from "ags/gtk4/app";
+import { Gtk } from "ags/gtk4";
 import { execAsync } from "ags/process";
-import Astal from "gi://Astal?version=4.0";
-import AstalHyprland from "gi://AstalHyprland";
 import GLib from "gi://GLib?version=2.0";
 import Pango from "gi://Pango?version=1.0";
+import { clearBox, Modal, showModal } from "../ui";
 
 interface HyprBind {
     modmask: number
@@ -67,6 +65,8 @@ const KEY_NAMES: Record<string, string> = {
     "xf86audiolowervolume": "Vol −",
     "xf86audiomute": "Mute",
     "xf86audiomicmute": "Mic mute",
+    "xf86monbrightnessup": "Brightness +",
+    "xf86monbrightnessdown": "Brightness −",
 };
 
 function keyName(key: string): string {
@@ -140,13 +140,8 @@ function rowText(row: Row): string {
     return [row.description, ...row.combos.flatMap(combo => [...combo.mods, combo.key])].join(" ").toLowerCase();
 }
 
-function focusedMonitor(): Gdk.Monitor | null {
-    const name = AstalHyprland.get_default().get_focused_monitor()?.get_name();
-    return app.monitors.find(monitor => monitor.get_connector() === name) ?? app.monitors[0] ?? null;
-}
-
 class KeybindOverview {
-    private window: Astal.Window
+    private modal: Modal
     private card: Gtk.Box
     private columns: Gtk.Box
     private search: Gtk.SearchEntry
@@ -160,7 +155,7 @@ class KeybindOverview {
 
         const header = new Gtk.Box({ spacing: 12 });
         header.append(new Gtk.Label({ label: "󰌌", cssClasses: ["kb-title-icon"] }));
-        header.append(new Gtk.Label({ label: "Keybindings", cssClasses: ["kb-title"], hexpand: true, xalign: 0 }));
+        header.append(new Gtk.Label({ label: "Keybindings", cssClasses: ["qs-title"], hexpand: true, xalign: 0 }));
         header.append(this.search);
 
         this.columns = new Gtk.Box({ spacing: 28, homogeneous: true });
@@ -174,56 +169,17 @@ class KeybindOverview {
 
         this.card = new Gtk.Box({
             orientation: Gtk.Orientation.VERTICAL,
-            spacing: 20,
+            spacing: 16,
             cssClasses: ["kb-card"],
-            halign: Gtk.Align.CENTER,
-            valign: Gtk.Align.CENTER,
-            hexpand: true,
         });
         this.card.append(header);
         this.card.append(this.columns);
         this.card.append(this.empty);
         this.card.append(footer);
 
-        const backdrop = new Gtk.Box({ cssClasses: ["kb-backdrop"], hexpand: true, vexpand: true });
-        backdrop.append(this.card);
-
-        // a click next to the card closes the overview
-        const click = new Gtk.GestureClick();
-        click.connect("pressed", (_gesture, _n, x, y) => {
-            const target = backdrop.pick(x, y, Gtk.PickFlags.DEFAULT);
-            if (target === backdrop) {
-                this.close();
-            }
-        });
-        backdrop.add_controller(click);
-
-        const { TOP, BOTTOM, LEFT, RIGHT } = Astal.WindowAnchor;
-        this.window = new Astal.Window({
-            name: "keybinds",
-            namespace: "keybinds",
-            layer: Astal.Layer.OVERLAY,
-            exclusivity: Astal.Exclusivity.IGNORE,
-            keymode: Astal.Keymode.EXCLUSIVE,
-            anchor: TOP | BOTTOM | LEFT | RIGHT,
-            gdkmonitor: focusedMonitor(),
-            application: app,
-        });
-        this.window.set_child(backdrop);
-
-        // escape closes, any other typing goes to the filter
-        const keys = new Gtk.EventControllerKey();
-        keys.connect("key-pressed", (_controller, keyval) => {
-            if (keyval === Gdk.KEY_Escape) {
-                this.close();
-                return true;
-            }
-            return false;
-        });
-        this.window.add_controller(keys);
-        this.search.set_key_capture_widget(this.window);
-
-        this.window.present();
+        this.modal = showModal("keybinds", this.card, { onClose: () => this.onClose() });
+        // any typing goes to the filter
+        this.search.set_key_capture_widget(this.modal.window);
         GLib.idle_add(GLib.PRIORITY_DEFAULT, () => {
             this.search.grab_focus();
             return GLib.SOURCE_REMOVE;
@@ -244,12 +200,7 @@ class KeybindOverview {
 
     private render() {
         const filter = this.search.get_text().trim().toLowerCase();
-        let child = this.columns.get_first_child();
-        while (child) {
-            const next = child.get_next_sibling();
-            this.columns.remove(child);
-            child = next;
-        }
+        clearBox(this.columns);
 
         // the categories that still have rows after filtering
         const visible = this.categories
@@ -280,7 +231,7 @@ class KeybindOverview {
         const section = new Gtk.Box({ orientation: Gtk.Orientation.VERTICAL, spacing: 6 });
         const title = new Gtk.Box({ spacing: 8, cssClasses: ["kb-category"] });
         title.append(new Gtk.Label({ label: CATEGORY_ICONS[category.name] ?? "󰌌", cssClasses: ["kb-category-icon"] }));
-        title.append(new Gtk.Label({ label: category.name.toUpperCase(), xalign: 0 }));
+        title.append(new Gtk.Label({ label: category.name, xalign: 0 }));
         section.append(title);
 
         for (const row of category.rows) {
@@ -300,9 +251,7 @@ class KeybindOverview {
     }
 
     public close() {
-        this.window.close();
-        this.window.destroy();
-        this.onClose();
+        this.modal.close();
     }
 }
 

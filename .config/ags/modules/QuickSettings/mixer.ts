@@ -230,8 +230,8 @@ export class AppMixer extends Gtk.Box {
     private apps: Map<number, string> = new Map()
 
     constructor() {
-        super({ orientation: Gtk.Orientation.VERTICAL, spacing: 8, visible: false });
-        this.append(new Gtk.Label({ label: "APPLICATIONS", xalign: 0, cssClasses: ["qs-section"] }));
+        super({ orientation: Gtk.Orientation.VERTICAL, spacing: 4, visible: false, cssClasses: ["qs-group"] });
+        this.append(new Gtk.Label({ label: "Applications", xalign: 0, cssClasses: ["qs-group-title"] }));
         for (const stream of audio.get_streams() ?? []) this.addStream(stream);
         audio.connect("stream-added", (_: unknown, stream: AstalWp.Stream) => this.addStream(stream));
         audio.connect("stream-removed", (_: unknown, stream: AstalWp.Stream) => this.removeStream(stream));

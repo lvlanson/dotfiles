@@ -5,12 +5,11 @@
 //   drag a line      resize
 // The numbers show the order in which windows fill the tiles.
 import { Gdk, Gtk } from "ags/gtk4";
-import app from "ags/gtk4/app";
-import Astal from "gi://Astal?version=4.0";
-import AstalHyprland from "gi://AstalHyprland";
 import GLib from "gi://GLib?version=2.0";
 import Pango from "gi://Pango?version=1.0";
 import PangoCairo from "gi://PangoCairo?version=1.0";
+import { accentRgb } from "../theme";
+import { focusedMonitor, Modal, showModal } from "../ui";
 import { CustomLayout, LayoutNode, newId, rects, removeLayout, saveLayout } from "./store";
 
 const EDGE_GRAB = 8;      // px around a line that grab it
@@ -18,22 +17,16 @@ const MIN_RATIO = 0.05;
 const GAP = 4;            // px between the tiles on the canvas
 
 // the canvas is drawn with cairo, not CSS: keep these in step with
-// ags/variables.scss ($tile-bg, $bg-hover-color, $highlight-color, $muted-fg)
+// ags/variables.scss ($tile-bg, $bg-hover-color, $muted-fg)
 type RGBA = [number, number, number, number];
 const TILE: RGBA = [58 / 255, 58 / 255, 72 / 255, 1];
 const TILE_HOVER: RGBA = [90 / 255, 90 / 255, 90 / 255, 0.9];
-const HIGHLIGHT: RGBA = [183 / 255, 243 / 255, 255 / 255, 1];
 const TEXT_MUTED: RGBA = [196 / 255, 202 / 255, 214 / 255, 0.8];
 
 interface Line {
     node: LayoutNode
     // the area the split node covers, in canvas px
     x: number, y: number, w: number, h: number
-}
-
-function focusedMonitor(): Gdk.Monitor | undefined {
-    const name = AstalHyprland.get_default().get_focused_monitor()?.get_name();
-    return app.monitors.find(monitor => monitor.get_connector() === name) ?? app.monitors[0];
 }
 
 function clone(node: LayoutNode): LayoutNode {
@@ -50,11 +43,11 @@ function roundedRect(cr: any, x: number, y: number, w: number, h: number, r: num
     cr.closePath();
 }
 
-let openEditor: Astal.Window | null = null;
+let openEditor: Modal | null = null;
 
 // existing: edit that layout, otherwise start a new one
 export function openLayoutEditor(existing: CustomLayout | null, onDone: () => void) {
-    openEditor?.destroy();
+    openEditor?.close();
 
     const monitor = focusedMonitor();
     const geometry = monitor?.get_geometry();
@@ -172,7 +165,7 @@ export function openLayoutEditor(existing: CustomLayout | null, onDone: () => vo
             PangoCairo.show_layout(cr, layout);
         });
 
-        cr.setSourceRGBA(...HIGHLIGHT);
+        cr.setSourceRGBA(...accentRgb().map(part => part / 255) as [number, number, number], 1);
         if (hoverLine) {
             // the line that a drag moves
             const r = hoverLine.node.ratio ?? 0.5;
@@ -303,28 +296,27 @@ export function openLayoutEditor(existing: CustomLayout | null, onDone: () => vo
     buttons.append(save);
     card.append(buttons);
 
-    const backdrop = new Gtk.Box({ cssClasses: ["auth-backdrop"], hexpand: true, vexpand: true });
-    card.set_hexpand(true);
-    backdrop.append(card);
-
-    const { TOP, BOTTOM, LEFT, RIGHT } = Astal.WindowAnchor;
-    const window = new Astal.Window({
-        name: "layout-editor",
-        namespace: "layout-editor",
-        layer: Astal.Layer.OVERLAY,
-        exclusivity: Astal.Exclusivity.IGNORE,
-        keymode: Astal.Keymode.EXCLUSIVE,
-        anchor: TOP | BOTTOM | LEFT | RIGHT,
-        gdkmonitor: monitor,
-        application: app,
+    const modal = showModal("layout-editor", card, {
+        monitor,
+        clickOutside: false,
+        onClose: () => { if (openEditor === modal) openEditor = null; },
+        onKey: keyval => {
+            // shift changes the preview line right away
+            if (keyval === Gdk.KEY_Shift_L || keyval === Gdk.KEY_Shift_R) {
+                shift = true;
+                canvas.queue_draw();
+            }
+            return false;
+        },
+        onKeyReleased: keyval => {
+            if (keyval === Gdk.KEY_Shift_L || keyval === Gdk.KEY_Shift_R) {
+                shift = false;
+                canvas.queue_draw();
+            }
+        },
     });
-    window.set_child(backdrop);
-    openEditor = window;
-
-    const close = () => {
-        if (openEditor === window) openEditor = null;
-        window.destroy();
-    };
+    openEditor = modal;
+    const close = modal.close;
     cancel.connect("clicked", close);
     const doSave = async () => {
         const name = nameEntry.get_text().trim();
@@ -340,28 +332,6 @@ export function openLayoutEditor(existing: CustomLayout | null, onDone: () => vo
     save.connect("clicked", doSave);
     nameEntry.connect("activate", doSave);
 
-    const keys = new Gtk.EventControllerKey();
-    keys.connect("key-pressed", (_c, keyval) => {
-        if (keyval === Gdk.KEY_Escape) {
-            close();
-            return true;
-        }
-        // shift changes the preview line right away
-        if (keyval === Gdk.KEY_Shift_L || keyval === Gdk.KEY_Shift_R) {
-            shift = true;
-            canvas.queue_draw();
-        }
-        return false;
-    });
-    keys.connect("key-released", (_c, keyval) => {
-        if (keyval === Gdk.KEY_Shift_L || keyval === Gdk.KEY_Shift_R) {
-            shift = false;
-            canvas.queue_draw();
-        }
-    });
-    window.add_controller(keys);
-
-    window.present();
     GLib.idle_add(GLib.PRIORITY_DEFAULT, () => {
         nameEntry.grab_focus();
         return GLib.SOURCE_REMOVE;
@@ -371,8 +341,7 @@ export function openLayoutEditor(existing: CustomLayout | null, onDone: () => vo
 // `ags request layout-editor`: a new layout, or closes the open editor
 export function toggleLayoutEditor() {
     if (openEditor) {
-        openEditor.destroy();
-        openEditor = null;
+        openEditor.close();
         return;
     }
     openLayoutEditor(null, () => {});

@@ -13,13 +13,13 @@
 }
 
 .auth-icon {
-  font-size: 22px;
+  font-size: variables.$icon-m;
   color: variables.$highlight-color;
 }
 
 .auth-title {
-  font-weight: bold;
-  font-size: 17px;
+  font-weight: variables.$strong;
+  font-size: variables.$text-title;
 }
 
 .auth-message {
@@ -27,12 +27,12 @@
 }
 
 .auth-action {
-  font-size: 12px;
+  font-size: variables.$text-caption;
   color: variables.$muted-fg;
 }
 
 .auth-prompt {
-  font-size: 13px;
+  font-size: variables.$text-detail;
   color: variables.$muted-fg;
   margin-top: 4px;
 }
@@ -43,7 +43,7 @@
 }
 
 .auth-error {
-  font-size: 13px;
+  font-size: variables.$text-detail;
   color: variables.$critical-color;
 }
 
@@ -53,6 +53,17 @@
 
 .auth-button-primary {
   @include variables.button-primary;
+}
+
+// shutting down, removing: the same button in the warning colour
+.auth-button-danger {
+  @include variables.button-primary;
+  background-color: variables.$critical-color;
+  color: rgb(15, 26, 32);
+
+  &:hover {
+    background-color: color-mix(in srgb, variables.$critical-color 80%, white);
+  }
 }
 
 .auth-shake {

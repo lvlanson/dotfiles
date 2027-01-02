@@ -47,16 +47,16 @@
 // progress card
 .dl-card {
   padding: 12px;
-  border-radius: 12px;
+  border-radius: variables.$tile-radius;
   background-color: variables.$tile-bg;
 }
 
 .dl-track {
-  font-weight: bold;
+  font-weight: variables.$strong;
 }
 
 .dl-stage {
-  font-size: 12px;
+  font-size: variables.$text-caption;
   color: variables.$muted-fg;
 }
 
@@ -74,7 +74,7 @@ progressbar.dl-progress progress {
 }
 
 .dl-status {
-  font-size: 13px;
+  font-size: variables.$text-detail;
 }
 
 .dl-status-ok {
@@ -88,12 +88,14 @@ progressbar.dl-progress progress {
 // recent downloads
 .dl-recent {
   all: unset;
-  padding: 6px 10px;
+  // the hover reaches past the text, which lines up with the title
+  margin: 0 -8px;
+  padding: 6px 8px;
   border-radius: variables.$field-radius;
 }
 
 .dl-recent:hover {
-  background-color: variables.$tile-bg;
+  background-color: variables.$bg-hover-color;
 }
 
 .dl-recent-icon {

@@ -24,8 +24,10 @@ hl.config({
 		vrr = 2,
 	},
 	general = {
-		gaps_in = 0,
-		gaps_out = 0,
+		-- room for the glow: 8 px between windows and at the edges. Less at the top,
+		-- the bar leaves some itself
+		gaps_in = 4,
+		gaps_out = { top = 4, right = 8, bottom = 8, left = 8 },
 		-- off: it swallows the mouse release, so the lua border drag in layouts.lua never stops
 		resize_on_border = false,
 		col = {

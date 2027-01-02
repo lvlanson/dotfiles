@@ -8,10 +8,8 @@
 //
 // The prompt is a full-screen overlay on the focused monitor with exclusive
 // keyboard focus, so it is always focused the moment it appears.
-import { Gdk, Gtk } from "ags/gtk4";
-import app from "ags/gtk4/app";
-import Astal from "gi://Astal?version=4.0";
-import AstalHyprland from "gi://AstalHyprland";
+import { Gtk } from "ags/gtk4";
+import { Modal, showModal } from "../ui";
 import Gio from "gi://Gio?version=2.0";
 import GLib from "gi://GLib?version=2.0";
 import Pango from "gi://Pango?version=1.0";
@@ -44,13 +42,9 @@ function identityName(identity: Polkit.Identity): string {
 }
 
 // the monitor with keyboard focus, so the prompt appears where you are looking
-function focusedMonitor(): Gdk.Monitor | null {
-    const name = AstalHyprland.get_default().get_focused_monitor()?.get_name();
-    return app.monitors.find(monitor => monitor.get_connector() === name) ?? app.monitors[0] ?? null;
-}
 
 class AuthDialog {
-    private window: Astal.Window
+    private modal: Modal
     private entry: Gtk.PasswordEntry
     private promptLabel: Gtk.Label
     private errorLabel: Gtk.Label
@@ -109,35 +103,7 @@ class AuthDialog {
         buttons.append(this.authButton);
         this.card.append(buttons);
 
-        // full-screen backdrop, the card sits in its center
-        const backdrop = new Gtk.Box({ cssClasses: ["auth-backdrop"], hexpand: true, vexpand: true });
-        backdrop.append(this.card);
-        this.card.set_hexpand(true);
-
-        const { TOP, BOTTOM, LEFT, RIGHT } = Astal.WindowAnchor;
-        this.window = new Astal.Window({
-            name: "polkit",
-            namespace: "polkit",
-            layer: Astal.Layer.OVERLAY,
-            exclusivity: Astal.Exclusivity.IGNORE,
-            keymode: Astal.Keymode.EXCLUSIVE,
-            anchor: TOP | BOTTOM | LEFT | RIGHT,
-            gdkmonitor: focusedMonitor(),
-            application: app,
-        });
-        this.window.set_child(backdrop);
-
-        const keys = new Gtk.EventControllerKey();
-        keys.connect("key-pressed", (_controller, keyval) => {
-            if (keyval === Gdk.KEY_Escape) {
-                this.cancel();
-                return true;
-            }
-            return false;
-        });
-        this.window.add_controller(keys);
-
-        this.window.present();
+        this.modal = showModal("polkit", this.card, { onClose: () => this.cancel(), clickOutside: false });
         this.focusEntry();
         this.startSession();
     }
@@ -213,8 +179,7 @@ class AuthDialog {
         this.finished = true;
         this.session?.cancel();
         this.session = null;
-        this.window.close();
-        this.window.destroy();
+        this.modal.close();
 
         // on success the helper already told polkitd, the reply just ends the request
         if (gained) {

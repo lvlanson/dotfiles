@@ -7,7 +7,8 @@ return {
 	---@module "fzf-lua"
 	---@type fzf-lua.Config|{}
 	---@diagnostic disable: missing-fields
-	opts = {},
+	-- its colours from the FzfLua* groups (config/look.lua)
+	opts = { fzf_colors = true },
 	---@diagnostic enable: missing-fields
 	keys = {
 		{

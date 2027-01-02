@@ -1,0 +1,10 @@
+@use "../../variables";
+
+// see recording.ts. Red whatever the accent is: everyone reads it as recording
+.rec {
+  border-spacing: variables.bar(6px);
+}
+
+.rec-dot {
+  color: rgb(255, 92, 92);
+}

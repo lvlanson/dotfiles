@@ -6,6 +6,8 @@ import AstalWp from "gi://AstalWp";
 import Gio from "gi://Gio?version=2.0";
 import GLib from "gi://GLib?version=2.0";
 import GObject from "gnim/gobject";
+import IconLabel from "../iconLabel";
+import { sectionLabel } from "../ui";
 import Pango from "gi://Pango?version=1.0";
 
 const bluetooth = AstalBluetooth.get_default();
@@ -18,10 +20,6 @@ Gio._promisify(Gio.File.prototype, "replace_contents_async");
 Gio._promisify(AstalBluetooth.Device.prototype, "connect_device", "connect_device_finish");
 Gio._promisify(AstalBluetooth.Device.prototype, "disconnect_device", "disconnect_device_finish");
 
-function sectionLabel(text: string): Gtk.Label {
-    return new Gtk.Label({ label: text, halign: Gtk.Align.START, cssClasses: ["qs-section"] });
-}
-
 function iconButton(label: string, tooltip: string): Gtk.Button {
     return new Gtk.Button({ label, tooltipText: tooltip, cssClasses: ["qs-small-button"], valign: Gtk.Align.CENTER });
 }
@@ -31,10 +29,16 @@ function iconButton(label: string, tooltip: string): Gtk.Button {
 // a row in one of the bluetooth device lists
 interface DeviceRow {
     box: Gtk.Box
-    actionButton: Gtk.Button
+    button: Gtk.Button
     // the line under the name: connected, or why the last attempt failed
     status: Gtk.Label
     paired: boolean
+}
+
+// "80%" for a connected device that tells its battery level, else ""
+export function batteryText(device: AstalBluetooth.Device): string {
+    const level = device.battery_percentage;
+    return device.connected && level >= 0 ? `${Math.round(level <= 1 ? level * 100 : level)}%` : "";
 }
 
 type PendingAction = "connect" | "disconnect" | "pair" | "cancel";
@@ -93,13 +97,13 @@ export class BluetoothDevices extends Gtk.Box {
         this.pairedBox = new Gtk.Box({ orientation: Gtk.Orientation.VERTICAL, spacing: 4 });
         this.foundBox = new Gtk.Box({ orientation: Gtk.Orientation.VERTICAL, spacing: 4 });
         this.foundSection = new Gtk.Box({ orientation: Gtk.Orientation.VERTICAL, spacing: 8, visible: false });
-        this.foundSection.append(sectionLabel("FOUND"));
+        this.foundSection.append(sectionLabel("Found"));
         this.foundSection.append(this.foundBox);
 
         this.scanButton = new Gtk.Button({ label: "Scan for devices", cssClasses: ["qs-pill"], halign: Gtk.Align.START });
         this.scanButton.connect("clicked", () => this.scanning ? this.stopScan() : this.startScan());
 
-        this.append(sectionLabel("PAIRED"));
+        this.append(sectionLabel("Paired"));
         this.append(this.pairedBox);
         this.append(this.scanButton);
         this.append(this.foundSection);
@@ -172,6 +176,7 @@ export class BluetoothDevices extends Gtk.Box {
             device.connect("notify::connected", () => this.updateDeviceRow(device)),
             device.connect("notify::connecting", () => this.updateDeviceRow(device)),
             device.connect("notify::alias", () => this.placeDevice(device)),
+            device.connect("notify::battery-percentage", () => this.updateDeviceRow(device)),
         ]);
         this.placeDevice(device);
     }
@@ -240,7 +245,7 @@ export class BluetoothDevices extends Gtk.Box {
     }
 
     private createDeviceRow(device: AstalBluetooth.Device, paired: boolean): DeviceRow {
-        const box = new Gtk.Box({ spacing: 6, cssClasses: ["qs-row"] });
+        const box = new Gtk.Box({ cssClasses: ["qs-line"], spacing: 4 });
         const name = new Gtk.Box({ orientation: Gtk.Orientation.VERTICAL, hexpand: true, valign: Gtk.Align.CENTER });
         name.append(new Gtk.Label({
             label: device.alias,
@@ -255,11 +260,11 @@ export class BluetoothDevices extends Gtk.Box {
             cssClasses: ["qs-value"],
         });
         name.append(status);
-        box.append(name);
-        const actionButton = new Gtk.Button({ cssClasses: ["qs-pill"], valign: Gtk.Align.CENTER });
+        // a click on the row connects, disconnects or pairs, and cancels while it tries
+        const button = new Gtk.Button({ child: name, hexpand: true, cssClasses: ["qs-row", "qs-click"] });
         const removeButton = iconButton("󰆴", paired ? "Forget device" : "Remove from list");
 
-        actionButton.connect("clicked", () => paired ? this.toggleConnection(device) : this.pairDevice(device));
+        button.connect("clicked", () => paired ? this.toggleConnection(device) : this.pairDevice(device));
         // removing unpairs a paired device, or drops a discovered one from bluez
         removeButton.connect("clicked", () => {
             try {
@@ -269,9 +274,9 @@ export class BluetoothDevices extends Gtk.Box {
             }
         });
 
-        box.append(actionButton);
+        box.append(button);
         box.append(removeButton);
-        return { box, actionButton, status, paired };
+        return { box, button, status, paired };
     }
 
     // syncs the row with the device state
@@ -282,34 +287,19 @@ export class BluetoothDevices extends Gtk.Box {
         }
         const pending = this.pending.get(device.address);
         const error = this.errors.get(device.address);
-        let busy: boolean;
-        let label: string;
+        const busy = row.paired ? pending !== undefined || device.connecting : pending === "pair" || pending === "cancel";
         // a click on a running connect or pairing cancels it
-        let cancellable = false;
-        if (row.paired) {
-            busy = pending !== undefined || device.connecting;
-            if (pending === "cancel") {
-                label = "Cancelling…";
-            } else if (pending === "disconnect") {
-                label = "Disconnecting…";
-            } else if (busy) {
-                label = "Connecting…";
-                cancellable = true;
-            } else if (device.connected) {
-                label = "Disconnect";
-            } else {
-                label = error?.error ? "Retry" : "Connect";
-            }
-        } else {
-            busy = pending === "pair" || pending === "cancel";
-            label = pending === "cancel" ? "Cancelling…" : busy ? "Pairing…" : error?.error ? "Retry" : "Pair";
-            cancellable = pending === "pair";
-        }
-        row.actionButton.set_label(label);
-        row.actionButton.set_tooltip_text(cancellable ? "Click to cancel" : null);
+        const cancellable = busy && pending !== "cancel" && pending !== "disconnect";
+        let state: string;
+        if (pending === "cancel") state = "Cancelling…";
+        else if (pending === "disconnect") state = "Disconnecting…";
+        else if (busy) state = row.paired ? "Connecting…" : "Pairing…";
+        else state = device.connected ? ["Connected", batteryText(device)].filter(Boolean).join(" · ") : "";
+        row.button.set_tooltip_text(cancellable ? "Click to cancel" : busy ? null
+            : !row.paired ? "Click to pair" : device.connected ? "Click to disconnect" : "Click to connect");
 
         // the line under the name: a failure wins over the plain state
-        const statusText = error?.text ?? (device.connected && !busy ? "Connected" : "");
+        const statusText = busy ? state : error?.text ?? state;
         row.status.set_label(statusText);
         row.status.set_tooltip_text(error?.detail ?? null);
         row.status.set_visible(statusText !== "");
@@ -320,14 +310,14 @@ export class BluetoothDevices extends Gtk.Box {
         }
 
         if (device.connected) {
-            row.box.add_css_class("qs-row-active");
+            row.button.add_css_class("qs-row-active");
         } else {
-            row.box.remove_css_class("qs-row-active");
+            row.button.remove_css_class("qs-row-active");
         }
         if (busy) {
-            row.actionButton.add_css_class("qs-busy");
+            row.button.add_css_class("qs-busy");
         } else {
-            row.actionButton.remove_css_class("qs-busy");
+            row.button.remove_css_class("qs-busy");
         }
     }
 
@@ -629,6 +619,8 @@ export class AudioDevices extends Gtk.Box {
     private list: Gtk.Box
     private hiddenList: Gtk.Box
     private hiddenSection: Gtk.Box
+    private hiddenArrow = new IconLabel("", { cssClasses: ["qs-fold"], widthRequest: 12 })
+    private hiddenLabel = new Gtk.Label()
     private hiddenToggle: Gtk.Button
     private hiddenRevealer: Gtk.Revealer
     private rows: Map<number, AudioRow> = new Map();
@@ -640,6 +632,10 @@ export class AudioDevices extends Gtk.Box {
         this.hiddenList = new Gtk.Box({ orientation: Gtk.Orientation.VERTICAL, spacing: 4 });
         this.hiddenRevealer = new Gtk.Revealer({ child: this.hiddenList, revealChild: false });
         this.hiddenToggle = new Gtk.Button({ cssClasses: ["qs-small-button", "qs-section"], halign: Gtk.Align.START });
+        const folded = new Gtk.Box({ spacing: 8 });
+        folded.append(this.hiddenArrow);
+        folded.append(this.hiddenLabel);
+        this.hiddenToggle.set_child(folded);
         this.hiddenToggle.connect("clicked", () => {
             this.hiddenRevealer.set_reveal_child(!this.hiddenRevealer.get_reveal_child());
             this.syncHiddenSection();
@@ -679,7 +675,8 @@ export class AudioDevices extends Gtk.Box {
             return;
         }
         const key = endpointKey(endpoint);
-        const hidden = key !== "" && hiddenAudio.has(key);
+        // the one in use stays visible, or the page would be empty
+        const hidden = key !== "" && hiddenAudio.has(key) && !endpoint.is_default;
         if (row.box.get_parent() && row.hidden === hidden) {
             return;
         }
@@ -699,8 +696,9 @@ export class AudioDevices extends Gtk.Box {
             }
         }
         this.hiddenSection.set_visible(count > 0);
-        const arrow = this.hiddenRevealer.get_reveal_child() ? "▾" : "▸";
-        this.hiddenToggle.set_label(`${arrow} HIDDEN (${count})`);
+        const arrow = this.hiddenRevealer.get_reveal_child() ? "\u{F0140}" : "\u{F0142}";
+        this.hiddenArrow.set_label(arrow);
+        this.hiddenLabel.set_label(`Hidden (${count})`);
     }
 
     // leaves any rename that is still open
@@ -716,7 +714,10 @@ export class AudioDevices extends Gtk.Box {
         }
         const row = this.createRow(endpoint);
         row.handlers = [
-            endpoint.connect("notify::is-default", () => this.updateRow(endpoint)),
+            endpoint.connect("notify::is-default", () => {
+                this.placeRow(endpoint);
+                this.updateRow(endpoint);
+            }),
             endpoint.connect("notify::description", () => this.updateRow(endpoint)),
         ];
         this.rows.set(endpoint.id, row);
@@ -795,6 +796,19 @@ export class AudioDevices extends Gtk.Box {
         box.append(nameStack);
         box.append(renameButton);
         box.append(hideButton);
+        // only on the row under the pointer, or reached with Tab: at rest the
+        // name has the whole row
+        const pointer = new Gtk.EventControllerMotion();
+        const focus = new Gtk.EventControllerFocus();
+        const sync = () => {
+            const visible = pointer.containsPointer || focus.containsFocus;
+            for (const button of [renameButton, hideButton]) button.set_visible(visible);
+        };
+        pointer.connect("notify::contains-pointer", sync);
+        focus.connect("notify::contains-focus", sync);
+        box.add_controller(pointer);
+        box.add_controller(focus);
+        sync();
         return { box, nameStack, nameLabel, nameEntry, hideButton, hidden: false, handlers: [] };
     }
 

@@ -7,7 +7,7 @@
 
 .nt-card {
   min-width: 380px;
-  padding: 12px 14px 14px 14px;
+  padding: 12px;
   color: variables.$fg-color;
 }
 
@@ -24,7 +24,7 @@
 // in the panel it sits like a quick settings tile
 .nt-item {
   min-width: 0;
-  border-radius: 14px;
+  border-radius: variables.$tile-radius;
   background-color: variables.$tile-bg;
   transition: background-color variables.$animation-speed;
 }
@@ -42,18 +42,18 @@
 }
 
 .nt-app-glyph {
-  font-size: 14px;
+  font-size: variables.$icon-s;
   color: variables.$highlight-color;
 }
 
 .nt-app,
 .nt-time {
-  font-size: 12px;
+  font-size: variables.$text-caption;
   color: variables.$muted-fg;
 }
 
 .nt-app {
-  font-weight: bold;
+  font-weight: variables.$strong;
 }
 
 // how many notifications an app's tile stands for
@@ -61,8 +61,8 @@
   min-width: 10px;
   padding: 1px 6px;
   border-radius: 999px;
-  font-size: 11px;
-  font-weight: bold;
+  font-size: variables.$text-caption;
+  font-weight: variables.$strong;
   background-color: variables.$bg-color;
   color: variables.$highlight-color;
 }
@@ -77,7 +77,7 @@
   min-width: 22px;
   min-height: 22px;
   border-radius: 999px;
-  font-size: 12px;
+  font-size: variables.$text-caption;
   color: variables.$muted-fg;
 }
 
@@ -95,11 +95,11 @@
 }
 
 .nt-summary {
-  font-weight: bold;
+  font-weight: variables.$strong;
 }
 
 .nt-body {
-  font-size: 14px;
+  font-size: variables.$text-detail;
   color: variables.$muted-fg;
 }
 
@@ -125,22 +125,19 @@
 
 // panel
 .nt-panel {
-  min-width: 420px;
+  min-width: 380px;
 }
 
-.nt-panel > box:first-child {
-  margin-bottom: 6px;
-}
 
 .qs-power.nt-dnd-on {
   @include variables.button-primary;
 }
 
 .nt-empty {
-  padding: 28px 0 22px 0;
+  padding: 24px 0;
 }
 
 .nt-empty-icon {
-  font-size: 28px;
+  font-size: variables.$icon-l;
   color: variables.$muted-fg;
 }

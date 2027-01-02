@@ -1,6 +1,7 @@
 // System monitor: an island with the loads, temperature and network picked in
 // the settings window (Bar > System monitor), and a popover with graphs, disks and
-// the busiest processes. The island turns red while something runs hot or the
+// the busiest processes, each in a card of its own. The pin keeps it open next
+// to the windows. The island turns red while something runs hot or the
 // memory is nearly full. Mission Center has everything beyond that.
 // `ags request system` opens and closes the popover.
 import { Gtk } from "ags/gtk4";
@@ -12,7 +13,8 @@ import IconLabel, { iconButton, tabular } from "../iconLabel";
 import Island from "../island";
 import { getSettings, onSettingsChanged } from "../Settings/store";
 import Graph from "./graph";
-import { Disk, endProcess, fullName, hasGpu, history, INTERVAL_MS, onSample, Power, Process, readDisks, readProcesses, Sample } from "./stats";
+import { toggleClass } from "../ui";
+import { appName, Disk, endProcess, hasGpu, history, INTERVAL_MS, onSample, Power, Process, readDisks, readProcesses, Sample } from "./stats";
 
 const ICON_MONITOR = "\u{F012A}";
 const ICON_CPU = "\u{F0EE0}";
@@ -24,6 +26,11 @@ const ICON_POWER = "\u{F0241}";
 const ICON_DISK = "\u{F02CA}";
 const ICON_OPEN = "\u{F03CC}";
 const ICON_CLOSE = "\u{F0156}";
+const ICON_PROCESSES = "\u{F0279}";
+const ICON_FOLDED = "\u{F0142}";
+const ICON_UNFOLDED = "\u{F0140}";
+const ICON_PIN = "\u{F0931}";
+const ICON_PINNED = "\u{F0403}";
 
 const MISSION_CENTER = "missioncenter";
 
@@ -171,15 +178,38 @@ class StatCard extends Gtk.Box {
     private hovered: number | null = null
 
     // describe: the text for a sample the pointer is on
-    constructor(icon: string, title: string, private describe: (sample: Sample) => string) {
+    // folds: one row, a click on it unfolds the graph
+    constructor(icon: string, title: string, private describe: (sample: Sample) => string, folds = false) {
         super({ orientation: Gtk.Orientation.VERTICAL, spacing: 4, hexpand: true, cssClasses: ["sm-card"] });
         const header = new Gtk.Box({ spacing: 8 });
         header.append(new IconLabel(icon, { cssClasses: ["sm-icon", "sm-card-icon"] }));
-        header.append(new Gtk.Label({ label: title, xalign: 0, hexpand: true, cssClasses: ["sm-card-title"] }));
+        header.append(new Gtk.Label({ label: title, xalign: 0, hexpand: !folds, cssClasses: ["sm-card-title"] }));
+        if (folds) {
+            this.details.set_hexpand(true);
+            this.details.set_margin_start(4);
+            header.append(this.details);
+        }
         header.append(this.value);
         this.append(header);
-        this.append(this.details);
-        this.append(this.graph);
+        if (folds) {
+            const arrow = new IconLabel(ICON_FOLDED, { cssClasses: ["qs-fold", "sm-card-icon"] });
+            header.append(arrow);
+            const revealer = new Gtk.Revealer({ child: this.graph, transitionType: Gtk.RevealerTransitionType.SLIDE_DOWN, transitionDuration: 200 });
+            this.append(revealer);
+            const button = new Gtk.GestureClick();
+            button.connect("released", () => {
+                const open = !revealer.get_reveal_child();
+                revealer.set_reveal_child(open);
+                arrow.set_label(open ? ICON_UNFOLDED : ICON_FOLDED);
+            });
+            header.add_controller(button);
+            header.set_tooltip_text("Show or hide the graph");
+            this.add_css_class("sm-folds");
+            this.set_spacing(0);
+        } else {
+            this.append(this.details);
+            this.append(this.graph);
+        }
         this.graph.watchPointer(ago => {
             this.hovered = ago;
             this.syncDetails();
@@ -207,10 +237,19 @@ class StatCard extends Gtk.Box {
 
 GObject.registerClass({ GTypeName: "SystemMonitorCard" }, StatCard);
 
-// ---- a process, and the question before it is ended in the same place
+// the first line of the disks' and the processes' card, like the cards above
+function cardHeader(icon: string, title: string): Gtk.Box {
+    const header = new Gtk.Box({ spacing: 8, cssClasses: ["sm-card-header"] });
+    header.append(new IconLabel(icon, { cssClasses: ["sm-icon", "sm-card-icon"] }));
+    header.append(new Gtk.Label({ label: title, xalign: 0, hexpand: true, cssClasses: ["sm-card-title"] }));
+    return header;
+}
+
+// ---- an app, and the question before it is ended in the same place
 class ProcessRow extends Gtk.Stack {
     private process: Process | null = null
-    private nameLabel = new Gtk.Label({ xalign: 0, hexpand: true, ellipsize: Pango.EllipsizeMode.END })
+    private nameLabel = new Gtk.Label({ xalign: 0, ellipsize: Pango.EllipsizeMode.END })
+    private count = new Gtk.Label({ xalign: 0, hexpand: true, cssClasses: ["sm-process-count"] })
     private cpu = new Gtk.Label({ xalign: 1, widthChars: 7, cssClasses: ["sm-process-value"] })
     private memory = new Gtk.Label({ xalign: 1, widthChars: 8, cssClasses: ["sm-process-value"] })
     private question = new Gtk.Label({ xalign: 0, hexpand: true, ellipsize: Pango.EllipsizeMode.END })
@@ -219,9 +258,9 @@ class ProcessRow extends Gtk.Stack {
     constructor(onAsk: (row: ProcessRow) => void, onAnswer: (process: Process | null) => void) {
         super({ transitionType: Gtk.StackTransitionType.CROSSFADE, transitionDuration: 120, cssClasses: ["sm-process"] });
         const row = new Gtk.Box({ spacing: 8 });
-        const end = iconButton(ICON_CLOSE, { cssClasses: ["sm-process-close"], tooltipText: "End process", valign: Gtk.Align.CENTER });
+        const end = iconButton(ICON_CLOSE, { cssClasses: ["sm-process-close"], tooltipText: "End app", valign: Gtk.Align.CENTER });
         end.connect("clicked", () => onAsk(this));
-        for (const child of [this.nameLabel, this.cpu, this.memory, end]) row.append(child);
+        for (const child of [this.nameLabel, this.count, this.cpu, this.memory, end]) row.append(child);
         this.add_named(row, "process");
 
         const ask = new Gtk.Box({ spacing: 8 });
@@ -240,9 +279,11 @@ class ProcessRow extends Gtk.Stack {
         this.set_opacity(process ? 1 : 0);
         this.set_sensitive(process !== null);
         if (!process) return;
-        const name = fullName(process);
+        const name = appName(process);
+        const count = process.members.length;
         this.nameLabel.set_label(name);
-        this.nameLabel.set_tooltip_text(`${name} (${process.pid})`);
+        this.nameLabel.set_tooltip_text(`${process.name} (${process.pid})`);
+        this.count.set_label(count > 1 ? `${count} processes` : "");
         this.cpu.set_label(`${(process.cpu * 100).toFixed(1)}%`);
         this.memory.set_label(size(process.memory));
     }
@@ -272,9 +313,8 @@ class ProcessList extends Gtk.Box {
     private asked = new Set<string>()
 
     constructor() {
-        super({ orientation: Gtk.Orientation.VERTICAL, spacing: 2 });
-        const header = new Gtk.Box({ spacing: 6, cssClasses: ["sm-section-row"] });
-        header.append(new Gtk.Label({ label: "Processes", xalign: 0, hexpand: true, cssClasses: ["qs-section"] }));
+        super({ orientation: Gtk.Orientation.VERTICAL, spacing: 2, cssClasses: ["sm-card"] });
+        const header = cardHeader(ICON_PROCESSES, "Processes");
         for (const [key, label] of [["cpu", "CPU"], ["memory", "Memory"]] as const) {
             const button = new Gtk.Button({ label, cssClasses: ["qs-pill"], tooltipText: `Sort by ${label}` });
             button.connect("clicked", () => {
@@ -337,7 +377,7 @@ class ProcessList extends Gtk.Box {
             this.asked.add(key);
         } catch (err) {
             // somebody else's, usually root's
-            this.error.set_label(`${fullName(process)} could not be ended: ${err instanceof Error ? err.message : err}`);
+            this.error.set_label(`${appName(process)} could not be ended: ${err instanceof Error ? err.message : err}`);
             this.error.set_visible(true);
         }
         this.load();
@@ -359,9 +399,8 @@ class DiskList extends Gtk.Box {
     private list = new Gtk.Box({ orientation: Gtk.Orientation.VERTICAL, spacing: 6 })
 
     constructor() {
-        super({ orientation: Gtk.Orientation.VERTICAL, spacing: 6 });
-        const header = new Gtk.Box({ spacing: 8, cssClasses: ["sm-section-row"] });
-        header.append(new Gtk.Label({ label: "Disks", xalign: 0, hexpand: true, cssClasses: ["qs-section"] }));
+        super({ orientation: Gtk.Orientation.VERTICAL, spacing: 6, cssClasses: ["sm-card"] });
+        const header = cardHeader(ICON_DISK, "Disks");
         header.append(this.throughput);
         this.append(header);
         this.append(this.list);
@@ -383,9 +422,9 @@ class DiskList extends Gtk.Box {
 
     private row(disk: Disk): Gtk.Box {
         const share = disk.total > 0 ? disk.used / disk.total : 0;
-        const row = new Gtk.Box({ spacing: 10, tooltipText: `${size(disk.total - disk.used)} free` });
-        row.append(new IconLabel(ICON_DISK, { cssClasses: ["sm-icon", "sm-card-icon"] }));
-        row.append(new Gtk.Label({ label: disk.mount, xalign: 0, widthChars: 12, maxWidthChars: 12, ellipsize: Pango.EllipsizeMode.START }));
+        const row = new Gtk.Box({ spacing: 8, cssClasses: ["sm-disk-row"], tooltipText: `${disk.mount}\n${size(disk.total - disk.used)} free` });
+        // the last folder says which disk it is, the whole path is in the tooltip
+        row.append(new Gtk.Label({ label: disk.mount === "/" ? "System" : GLib.path_get_basename(disk.mount), xalign: 0, widthChars: 11, maxWidthChars: 11, ellipsize: Pango.EllipsizeMode.END }));
         row.append(new Gtk.ProgressBar({ fraction: share, hexpand: true, valign: Gtk.Align.CENTER, cssClasses: ["sm-disk"] }));
         row.append(new Gtk.Label({ label: `${size(disk.used)} / ${size(disk.total)}`, xalign: 1, widthChars: 16, cssClasses: ["sm-process-value"] }));
         setClass(row, "sm-warn", share >= FULL_DISK);
@@ -415,10 +454,12 @@ export default class SystemMonitor extends Island {
     private gpuCard = new StatCard(ICON_GPU, "GPU", s => [percent(s.gpu), degrees(s.gpuTemp)].join("  ·  "))
     private memoryCard = new StatCard(ICON_MEMORY, "Memory", s => `${gib(s.memUsed)} GiB`)
     private networkCard = new StatCard(ICON_NETWORK, "Network", s => `↓ ${rate(s.netDown)}  ↑ ${rate(s.netUp)}`)
-    private powerCard = new StatCard(ICON_POWER, "Power", s => totalPower(s.power))
+    private powerCard = new StatCard(ICON_POWER, "Power", s => totalPower(s.power), true)
     private disks = new DiskList()
     private processes = new ProcessList()
-    private missionCenter = new Gtk.Button({ cssClasses: ["qs-pill"] })
+    private missionCenter = new Gtk.Button({ cssClasses: ["qs-pill", "qs-head-pill"], valign: Gtk.Align.CENTER })
+    private pin = iconButton(ICON_PIN, { cssClasses: ["qs-power"], tooltipText: "Keep it open" })
+    private pinning = false
 
     constructor() {
         super(ICON_MONITOR);
@@ -431,7 +472,11 @@ export default class SystemMonitor extends Island {
 
         this.buildPopover();
         this.popover!.connect("show", () => this.onOpen());
-        this.popover!.connect("closed", () => this.processes.reset());
+        this.popover!.connect("closed", () => {
+            this.processes.reset();
+            // closed for good: the next time it behaves like the other panels
+            if (!this.pinning) this.syncPin(false);
+        });
 
         onSample(() => {
             this.syncIsland();
@@ -450,9 +495,29 @@ export default class SystemMonitor extends Island {
         else this.popover!.popup();
     }
 
+    // pinned: a click elsewhere or another panel leaves it open. GTK only looks
+    // at this while opening, so the panel is opened again
+    private setPinned(pinned: boolean) {
+        this.pinning = true;
+        this.popover!.popdown();
+        this.syncPin(pinned);
+        GLib.idle_add(GLib.PRIORITY_DEFAULT, () => {
+            this.pinning = false;
+            this.popover!.popup();
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
+    private syncPin(pinned: boolean) {
+        this.popover!.set_autohide(!pinned);
+        this.pin.icon.set_label(pinned ? ICON_PINNED : ICON_PIN);
+        this.pin.set_tooltip_text(pinned ? "Unpin" : "Keep it open");
+        toggleClass(this.pin, "qs-power-on", pinned);
+    }
+
     private buildPopover() {
-        const panel = new Gtk.Box({ orientation: Gtk.Orientation.VERTICAL, spacing: 12, cssClasses: ["sm-panel"] });
-        const header = new Gtk.Box({ spacing: 8 });
+        const panel = new Gtk.Box({ orientation: Gtk.Orientation.VERTICAL, spacing: 8, cssClasses: ["sm-panel"] });
+        const header = new Gtk.Box({ spacing: 8, marginBottom: 4 });
         header.append(new Gtk.Label({ label: "System", xalign: 0, hexpand: true, cssClasses: ["qs-title"] }));
         const label = new Gtk.Box({ spacing: 8 });
         label.append(new Gtk.Label({ label: "Mission Center" }));
@@ -460,9 +525,11 @@ export default class SystemMonitor extends Island {
         this.missionCenter.set_child(label);
         this.missionCenter.connect("clicked", () => this.openMissionCenter());
         header.append(this.missionCenter);
+        this.pin.connect("clicked", () => this.setPinned(this.popover!.get_autohide()));
+        header.append(this.pin);
         panel.append(header);
 
-        const cards = new Gtk.Grid({ columnSpacing: 10, rowSpacing: 10, columnHomogeneous: true });
+        const cards = new Gtk.Grid({ columnSpacing: 8, rowSpacing: 8, columnHomogeneous: true });
         cards.attach(this.cpuCard, 0, 0, 1, 1);
         if (hasGpu) {
             cards.attach(this.gpuCard, 1, 0, 1, 1);
@@ -528,6 +595,7 @@ export default class SystemMonitor extends Island {
         for (const [stat, visible] of shown) stat.set_visible(visible);
         const any = shown.some(([, visible]) => visible);
         this.stats.set_visible(any);
+        toggleClass(this, "island-warn", hot || full);
         this.islandLabel.set_visible(!any);
         if (!now) return;
 

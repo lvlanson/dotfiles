@@ -55,7 +55,8 @@ return {
 		-- OPTIONAL:
 		--   `nvim-notify` is only needed, if you want to use the notification view.
 		--   If not available, we use `mini` as the fallback
-		"rcarriga/nvim-notify",
+		-- the colour its popups fade in from, the background itself is glass
+		{ "rcarriga/nvim-notify", opts = { background_colour = "#15151a" } },
 	},
 	config = function(_, opts)
 		require("noice").setup(opts)

@@ -4,6 +4,7 @@
 // already filled when the popover opens. The process list and the disk usage
 // cost more and are only read when asked for (readProcesses, readDisks).
 import { execAsync } from "ags/process";
+import Gio from "gi://Gio?version=2.0";
 import GLib from "gi://GLib?version=2.0";
 
 export const INTERVAL_MS = 2000;
@@ -34,12 +35,14 @@ export interface Power {
     parts: { cpu: number, cpuMeasured: boolean, gpu: number, rest: number } | null
 }
 
+// an app: the process that was started and the ones it started for itself
 export interface Process {
     pid: number
     started: string             // start time: with the pid it names one process for good
     name: string
     cpu: number                 // 0..1 of the whole machine
     memory: number              // bytes (resident)
+    members: { pid: number, started: string }[]     // with itself
 }
 
 export interface Disk {
@@ -291,30 +294,56 @@ const PAGE_SIZE = 4096;
 let lastTimes = new Map<string, number>();
 let lastTotal = 0;
 
-function parseStat(line: string): { process: Process, time: number, kernel: boolean } | null {
+function parseStat(line: string): { process: Process, parent: number, time: number, kernel: boolean } | null {
     // "pid (name) state ppid ...": the name can hold spaces and brackets
     const match = line.match(/^(\d+) \((.*)\) (\S .*)$/);
     if (!match) return null;
     const fields = match[3].split(" ");
     const pid = Number(match[1]);
     return {
-        process: { pid, started: fields[19], name: match[2], cpu: 0, memory: Number(fields[21]) * PAGE_SIZE },
+        process: { pid, started: fields[19], name: match[2], cpu: 0, memory: Number(fields[21]) * PAGE_SIZE, members: [{ pid, started: fields[19] }] },
+        parent: Number(fields[1]),
         time: Number(fields[11]) + Number(fields[12]),
         // kthreadd and its children
         kernel: pid === 2 || fields[1] === "2",
     };
 }
 
-// All processes. The CPU share is the one since the previous call, so the first
-// call after a while only sets the start. `cat` does the reading: hundreds of
-// files, which would hold up the bar for a moment if it read them itself.
+const SHELLS = new Set(["bash", "zsh", "fish", "sh", "dash"]);
+const folder = (file: string) => file.slice(0, file.lastIndexOf("/"));
+// a folder many programs share says nothing about what belongs together
+const isShared = (dir: string) => dir === "" || dir === "/usr/lib" || /\/s?bin$/.test(dir);
+
+// The app a process belongs to: the outermost one above it that runs a program
+// from the same private folder (Steam, browsers, Discord), or its direct parent
+// if that is the same program. What runs in a terminal and the games of Steam
+// stay apart, so ending them doesn't end the rest.
+function leaderOf(pid: number, parents: Map<number, number>, programs: Map<number, string>): number {
+    let leader = pid;
+    for (let above = parents.get(pid); above !== undefined && above > 1; above = parents.get(above)) {
+        const own = programs.get(leader), other = programs.get(above);
+        if (!own || !other) continue;
+        const isSame = own === other && parents.get(leader) === above && !SHELLS.has(own.slice(own.lastIndexOf("/") + 1));
+        if (isSame || (!isShared(folder(own)) && folder(own) === folder(other))) leader = above;
+    }
+    return leader;
+}
+
+// All processes, one entry per app. The CPU share is the one since the previous
+// call, so the first call after a while only sets the start. `cat` and `find` do
+// the reading: hundreds of files, which would hold up the bar for a moment if it
+// read them itself.
 export async function readProcesses(): Promise<Process[]> {
-    const out = await execAsync(["sh", "-c", "cat /proc/[0-9]*/stat 2>/dev/null; true"]);
+    const out = await execAsync(["sh", "-c", "cat /proc/[0-9]*/stat 2>/dev/null; find /proc/[0-9]* -maxdepth 1 -name exe -printf '%h %l\\n' 2>/dev/null; true"]);
     const { total } = cpuTimes();
     const elapsed = total - lastTotal;
     const times = new Map<string, number>();
-    const processes: Process[] = [];
+    const processes = new Map<number, Process>();
+    const parents = new Map<number, number>();
+    const programs = new Map<number, string>();
     for (const line of out.split("\n")) {
+        const program = line.match(/^\/proc\/(\d+) (.+?)( \(deleted\))?$/);
+        if (program) programs.set(Number(program[1]), program[2]);
         const parsed = parseStat(line);
         if (!parsed || parsed.kernel) continue;
         const { process, time } = parsed;
@@ -322,11 +351,23 @@ export async function readProcesses(): Promise<Process[]> {
         times.set(key, time);
         const before = lastTimes.get(key);
         if (before !== undefined && elapsed > 0) process.cpu = Math.min(1, Math.max(0, (time - before) / elapsed));
-        processes.push(process);
+        processes.set(process.pid, process);
+        parents.set(process.pid, parsed.parent);
     }
     lastTimes = times;
     lastTotal = total;
-    return processes;
+    const apps: Process[] = [];
+    for (const process of processes.values()) {
+        const leader = processes.get(leaderOf(process.pid, parents, programs)) ?? process;
+        if (leader === process) {
+            apps.push(process);
+            continue;
+        }
+        leader.cpu = Math.min(1, leader.cpu + process.cpu);
+        leader.memory += process.memory;
+        leader.members.push({ pid: process.pid, started: process.started });
+    }
+    return apps;
 }
 
 // the kernel cuts names after 15 characters, the command line has the rest
@@ -337,12 +378,33 @@ export function fullName(process: Process): string {
     return base.startsWith(process.name) ? base : process.name;
 }
 
-// asks the process to quit, or kills it with force. The pid may belong to
-// another process by now: only the one that was meant is touched.
+// "zen-bin" is "Zen Browser" in the launcher. Only names that contain the
+// program's: a script is started by python too, but it isn't called that
+const appNames = new Map<string, string>();
+export function appName(process: Process): string {
+    const name = fullName(process);
+    const known = appNames.get(name);
+    if (known) return known;
+    const short = name.toLowerCase().replace(/[-_.](bin|gui|wrapped)$/, "");
+    const names = short.length < 3 ? [] : Gio.AppInfo.get_all()
+        .filter(app => app.should_show())
+        .map(app => app.get_name())
+        .filter(title => title.toLowerCase().split(/\s+/).includes(short))
+        .sort((a, b) => a.length - b.length);
+    const found = names[0] ?? name;
+    appNames.set(name, found);
+    return found;
+}
+
+// asks the app to quit, which ends its own processes itself, or kills all of them
+// with force. A pid may belong to another process by now: only the ones that were
+// meant are touched.
 export async function endProcess(process: Process, force: boolean) {
-    const now = parseStat((read(`/proc/${process.pid}/stat`) ?? "").trim());
-    if (now?.process.started !== process.started) return;
-    await execAsync(["kill", "-s", force ? "KILL" : "TERM", String(process.pid)]);
+    const isThere = ({ pid, started }: { pid: number, started: string }) =>
+        parseStat((read(`/proc/${pid}/stat`) ?? "").trim())?.process.started === started;
+    const targets = (force ? process.members : process.members.slice(0, 1)).filter(isThere);
+    if (targets.length === 0) return;
+    await execAsync(["kill", "-s", force ? "KILL" : "TERM", ...targets.map(target => String(target.pid))]);
 }
 
 // ---- disks: one per device (btrfs subvolumes share theirs), without /boot

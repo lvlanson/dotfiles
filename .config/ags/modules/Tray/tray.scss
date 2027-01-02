@@ -1,7 +1,11 @@
 @use "../../variables";
 
 .trayBtn {
-  margin: 0 variables.bar(variables.$icon-margin);
+  // the highlight reaches a little past the icon, the bar doesn't get higher
+  margin: variables.bar(-2px) 0;
+  padding: variables.bar(2px) variables.bar(variables.$icon-margin);
+  border-radius: variables.bar(9px);
+  transition: background-color variables.$animation-speed;
 }
 
 .trayBtn image {
@@ -10,10 +14,7 @@
   margin: 0;
 }
 
-.trayBtn:hover {
-  background: transparent;
-}
-
+.trayBtn:hover,
 .trayBtn:active {
-  background: transparent;
+  background: variables.$island-hover-color;
 }

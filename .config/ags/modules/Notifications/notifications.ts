@@ -7,15 +7,16 @@
 // its close button closes them all.
 //
 // A popup that times out only leaves the screen, the notification stays in the
-// panel until it is closed there (or by the app). Transient notifications are
-// not kept. Critical ones stay on screen until closed and also show while
+// panel until it is closed there (or by the app), or until it is as old as the
+// settings say. Both times are the settings', whatever an app asks for (Settings >
+// Notifications, 0 is never). Transient notifications are not kept. Critical ones stay on screen until closed and also show while
 // Do Not Disturb is on.
 //
 // While a game is streamed (Steam Remote Play) nothing pops up at all, not even
 // critical ones: a popup takes the focus away from the game. The panel lists them.
 import { Gdk, Gtk } from "ags/gtk4";
 import app from "ags/gtk4/app";
-import { timeout, Timer } from "ags/time";
+import { interval, timeout, Timer } from "ags/time";
 import Astal from "gi://Astal?version=4.0";
 import AstalHyprland from "gi://AstalHyprland";
 import Notifd from "gi://AstalNotifd?version=0.1";
@@ -25,9 +26,11 @@ import GObject from "gnim/gobject";
 import Island from "../island";
 import IconLabel, { iconButton } from "../iconLabel";
 import { getMainMonitor } from "../mainMonitor";
+import { getSettings, onSettingsChanged } from "../Settings/store";
+import { onQuietChanged, quietForAnHour, quietUntil } from "./quiet";
 
-// how long a popup stays when the app doesn't say
-const DEFAULT_POPUP_TIME = 6000;
+// how often the panel is looked through for old notifications
+const CLEANUP_INTERVAL = 60_000;
 // never more popups on screen than this, the oldest make room
 const MAX_POPUPS = 5;
 const REVEAL_TIME = 200;
@@ -479,9 +482,9 @@ class Popups {
         popup.timer?.cancel();
         popup.timer = undefined;
         if (popup.hovered || n.get_urgency() === Notifd.Urgency.CRITICAL) return;
-        const expire = n.get_expire_timeout();
-        if (expire === 0) return; // the app asked for "never"
-        popup.timer = timeout(expire > 0 ? expire : DEFAULT_POPUP_TIME, () => {
+        const seconds = getSettings().popupTime;
+        if (seconds === 0) return;
+        popup.timer = timeout(seconds * 1000, () => {
             popup.timer = undefined;
             // transient notifications are not kept in the panel
             if (n.get_transient()) {
@@ -510,6 +513,9 @@ class Popups {
     }
 }
 
+// as long as the animation in island.scss
+const FLARE_TIME = 1400;
+
 // bell island and notification panel
 export default class Notifications extends Island {
     private list: Gtk.Box
@@ -519,6 +525,7 @@ export default class Notifications extends Island {
     // the apps whose notifications are unfolded, the panel is rebuilt a lot
     private openGroups = new Set<string>()
     private closing = false
+    private flareTimer: Timer | undefined
 
     constructor() {
         super(ICON_BELL);
@@ -526,12 +533,22 @@ export default class Notifications extends Island {
         this.popoverBox!.add_css_class("qs-panel");
         this.popoverBox!.add_css_class("nt-panel");
 
-        const header = new Gtk.Box({ spacing: 6 });
+        const header = new Gtk.Box({ spacing: 8 });
         header.append(new Gtk.Label({ label: "Notifications", cssClasses: ["qs-title"], hexpand: true, xalign: 0 }));
-        this.clearButton = new Gtk.Button({ label: "Clear all", cssClasses: ["qs-pill"], valign: Gtk.Align.CENTER });
+        this.clearButton = new Gtk.Button({ label: "Clear all", cssClasses: ["qs-pill", "qs-head-pill"], valign: Gtk.Align.CENTER });
         this.clearButton.connect("clicked", () => this.closeAll(notifd.get_notifications()));
         this.dndButton = iconButton("", { cssClasses: ["qs-power"] });
         this.dndButton.connect("clicked", () => notifd.set_dont_disturb(!notifd.get_dont_disturb()));
+        // on the bell in the bar too
+        for (const widget of [this, this.dndButton]) {
+            const hour = new Gtk.GestureClick({ button: 3 });
+            hour.connect("pressed", gesture => {
+                gesture.set_state(Gtk.EventSequenceState.CLAIMED);
+                quietForAnHour();
+            });
+            widget.add_controller(hour);
+        }
+        onQuietChanged(() => this.sync());
         header.append(this.clearButton);
         header.append(this.dndButton);
         this.popoverBox!.append(header);
@@ -550,13 +567,28 @@ export default class Notifications extends Island {
         this.empty.append(new Gtk.Label({ label: "No notifications", cssClasses: ["qs-value"] }));
         this.popoverBox!.append(this.empty);
 
-        notifd.connect("notified", () => this.sync());
+        notifd.connect("notified", () => {
+            this.sync();
+            this.flare();
+        });
         notifd.connect("resolved", () => this.sync());
         notifd.connect("notify::dont-disturb", () => this.sync());
         AstalHyprland.get_default().connect("notify::monitors", () => this.sync());
         // the times ("5 min") are refreshed whenever the panel opens
         this.popover!.connect("show", () => this.sync());
         this.sync();
+    }
+
+    // the island lights up once when something arrives
+    private flare() {
+        if (notifd.get_dont_disturb() || isStreaming()) return;
+        this.flareTimer?.cancel();
+        // off and on again, or a second one right after the first wouldn't restart it
+        this.remove_css_class("island-flare");
+        this.flareTimer = timeout(16, () => {
+            this.add_css_class("island-flare");
+            this.flareTimer = timeout(FLARE_TIME, () => this.remove_css_class("island-flare"));
+        });
     }
 
     // closes many at once, the panel is rebuilt once and not for each of them
@@ -577,10 +609,12 @@ export default class Notifications extends Island {
         const count = notifications.length;
 
         const streaming = isStreaming();
+        const until = quietUntil();
+        const dndText = until ? `Do Not Disturb until ${until}` : "Do Not Disturb is on";
         this.islandLabel.set_label(`${dnd || streaming ? ICON_BELL_DND : ICON_BELL}${count > 0 ? `  ${count}` : ""}`);
-        this.set_tooltip_text(streaming ? "Muted while a game is streamed" : dnd ? "Do Not Disturb is on" : `${count} notification${count === 1 ? "" : "s"}`);
+        this.islandLabel.set_tooltip_text(streaming ? "Muted while a game is streamed" : dnd ? dndText : `${count} notification${count === 1 ? "" : "s"}`);
         this.dndButton.icon.set_label(dnd ? ICON_BELL_DND : ICON_BELL);
-        this.dndButton.set_tooltip_text(dnd ? "Do Not Disturb: on" : "Do Not Disturb: off");
+        this.dndButton.set_tooltip_text(dnd ? dndText : "Do Not Disturb: off\nRight click: for an hour");
         if (dnd) {
             this.dndButton.add_css_class("nt-dnd-on");
         } else {
@@ -631,6 +665,16 @@ GObject.registerClass({ GTypeName: "Notifications" }, Notifications);
 
 let popups: Popups | null = null;
 
+// closes what is older than the settings allow. Critical ones wait for the user
+function closeOld() {
+    const seconds = getSettings().notificationTime;
+    if (seconds === 0) return;
+    const limit = Date.now() / 1000 - seconds;
+    for (const n of notifd.get_notifications()) {
+        if (n.get_time() < limit && n.get_urgency() !== Notifd.Urgency.CRITICAL) n.expire();
+    }
+}
+
 // takes the org.freedesktop.Notifications name and shows the popups, call once from app.tsx
 // before anything else uses AstalNotifd
 export function startNotifications() {
@@ -638,4 +682,8 @@ export function startNotifications() {
     // ags decides when popups leave the screen; open notifications never expire on their own
     notifd.set_ignore_timeout(true);
     popups = new Popups();
+    interval(CLEANUP_INTERVAL, closeOld);
+    onSettingsChanged((_, changed) => {
+        if (changed.includes("notificationTime")) closeOld();
+    });
 }

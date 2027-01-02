@@ -165,7 +165,17 @@ export default class Workspaces extends Gtk.Box {
 
     private createButton(id: number): WorkspaceButton {
         // the number centred by what it draws: a "1" is narrow and off to one side of its box
-        const button = iconButton("", { tooltipText: `Workspace ${id}` });
+        const button = iconButton("", { hasTooltip: true });
+        // its windows, looked up when the pointer rests on it
+        button.connect("query-tooltip", (_button, _x, _y, _keyboard, tooltip: Gtk.Tooltip) => {
+            const clients = this.hypr.get_workspace(id)?.get_clients() ?? [];
+            const lines = clients.map(client => {
+                const title = client.get_title() || client.get_class() || "Window";
+                return title.length > 60 ? `${title.slice(0, 59)}…` : title;
+            });
+            tooltip.set_text(lines.length > 0 ? lines.join("\n") : "Empty");
+            return true;
+        });
         // only switches the workspace: focus and cursor stay where they are
         // (show_workspace: hypr/modules/monitors.lua)
         button.connect("clicked", () => {

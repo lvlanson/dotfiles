@@ -5,6 +5,7 @@
 --              helper in ~/.local/bin/hyprcapture-ui
 -- Both must match the running Hyprland version:
 -- after a Hyprland update run  bash ~/.config/hypr/scripts/update-plugins.sh
+local accent = require("modules.accent")
 local PLUGIN_DIR = os.getenv("HOME") .. "/.local/lib/hyprland/"
 
 -- declarative: must run on every config pass, Hyprland loads the plugins after
@@ -46,7 +47,7 @@ if is_loaded("hyprexpo") then
                 label_text_mode = "token",
                 label_token_map = "1,2,3,4,5,6,7,8,9",
                 -- same halo color as the bar and window glow
-                border_color_current = "rgb(b7f3ff)",
+                border_color_current = "rgb(" .. accent.hex .. ")",
                 tile_rounding = 4,
             },
         },
@@ -73,7 +74,7 @@ if is_loaded("HyprCapture") then
             hyprcapture = {
                 thumbnail_rounding = 12,
                 thumbnail_border_size = 2,
-                thumbnail_border_color = "#b7f3ff",
+                thumbnail_border_color = "#" .. accent.hex,
             },
         },
     })

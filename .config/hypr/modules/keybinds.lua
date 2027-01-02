@@ -1,6 +1,7 @@
 require("modules.globals")
 local layouts = require("modules.layouts")
 local monitors = require("modules.monitors")
+local launch = require("modules.launch")
 
 -- Every bind carries a description "Category: what it does". The keybind
 -- overview (SUPER + F1, ags/modules/Keybinds) reads them from `hyprctl binds`,
@@ -14,20 +15,22 @@ end
 -- APPS
 hl.bind(mainMod .. " + Q", hl.dsp.exec_cmd(terminal), desc("Apps: Terminal"))
 hl.bind(mainMod .. " + Return", hl.dsp.exec_cmd("walker"), desc("Apps: App launcher"))
-hl.bind(mainMod .. " + E", hl.dsp.exec_cmd(fileManager), desc("Apps: File manager"))
-hl.bind(mainMod .. " + B", hl.dsp.exec_cmd(browser), desc("Apps: Browser"))
-hl.bind(mainMod .. " + D", hl.dsp.exec_cmd("discord"), desc("Apps: Discord"))
-hl.bind(mainMod .. " + O", hl.dsp.exec_cmd("flatpak run md.obsidian.Obsidian"), desc("Apps: Obsidian"))
-hl.bind(mainMod .. " + A", hl.dsp.exec_cmd("~/.local/bin/omatunes"), desc("Apps: Music player"))
+hl.bind(mainMod .. " + E", launch.app(fileManager), desc("Apps: File manager"))
+hl.bind(mainMod .. " + B", launch.app(browser), desc("Apps: Browser"))
+hl.bind(mainMod .. " + D", launch.app("discord"), desc("Apps: Discord"))
+hl.bind(mainMod .. " + O", launch.app("flatpak run md.obsidian.Obsidian"), desc("Apps: Obsidian"))
 hl.bind("CTRL + ALT + Delete", hl.dsp.exec_cmd("wezterm start btm"), desc("Apps: System monitor"))
-hl.bind(mainMod .. " + SHIFT + W", hl.dsp.exec_cmd("zapfast"), desc("Apps: Whatsapp"))
-hl.bind(mainMod .. " + T", hl.dsp.exec_cmd("flatpak run com.github.taiko2k.tauonmb"))
+hl.bind(mainMod .. " + SHIFT + W", launch.app("zapfast"), desc("Apps: Whatsapp"))
+hl.bind(mainMod .. " + T", launch.app("flatpak run com.github.taiko2k.tauonmb"), desc("Apps: Tauon music player"))
 -- screenshots: HyprCapture binds in plugins.lua
 hl.bind(mainMod .. " + W", hl.dsp.exec_cmd("waypaper --random > /dev/null 2>&1"), desc("Apps: Random wallpaper"))
 -- clipboard history (filled by cliphist, see autostart.lua), pick an entry to copy it again
+-- the bar's panel, or a plain list if the bar doesn't run
 hl.bind(
 	mainMod .. " + SHIFT + V",
-	hl.dsp.exec_cmd("cliphist list | walker --dmenu -p 'Clipboard' | cliphist decode | wl-copy"),
+	hl.dsp.exec_cmd(
+		"[ \"$(ags request clipboard)\" = ok ] || cliphist list | walker --dmenu -p 'Clipboard' | cliphist decode | wl-copy"
+	),
 	desc("Apps: Clipboard history")
 )
 hl.bind(mainMod .. " + F1", hl.dsp.exec_cmd("ags request keybinds"), desc("Apps: Show this keybind overview"))
@@ -199,10 +202,7 @@ hl.bind(
 )
 
 -- SYSTEM
-hl.bind(mainMod .. " + CTRL + L", function()
-	-- no second instance if the screen is already locked
-	hl.dispatch(hl.dsp.exec_cmd("~/.config/hypr/scripts/update-lock-wallpaper.sh; pidof hyprlock || hyprlock"))
-end, desc("System: Lock screen"))
+hl.bind(mainMod .. " + CTRL + L", hl.dsp.exec_cmd("~/.config/hypr/scripts/lock.sh"), desc("System: Lock screen"))
 hl.bind(mainMod .. " + Escape", hl.dsp.exec_cmd("systemctl suspend"), desc("System: Suspend"))
 hl.bind(
 	mainMod .. " + F12",

@@ -28,7 +28,7 @@ graph.sm-island-graph {
 // below the digits, so the bar doesn't get higher
 .sm-stacked {
   font-size: variables.bar(10px);
-  font-weight: 600;
+  font-weight: variables.$strong;
 }
 
 .sm-stacked label:first-child {
@@ -58,26 +58,26 @@ graph {
 
 .sm-card {
   padding: 12px;
-  border-radius: 14px;
+  border-radius: variables.$tile-radius;
   background-color: variables.$tile-bg;
 }
 
 .sm-card-icon {
-  font-size: 16px;
+  font-size: variables.$icon-s;
   color: variables.$muted-fg;
 }
 
 .sm-card-title {
-  font-weight: bold;
+  font-weight: variables.$strong;
 }
 
 .sm-card-value {
-  font-weight: bold;
+  font-weight: variables.$strong;
   font-feature-settings: "tnum";
 }
 
 .sm-card-details {
-  font-size: 12px;
+  font-size: variables.$text-caption;
   color: variables.$muted-fg;
   font-feature-settings: "tnum";
 }
@@ -85,18 +85,38 @@ graph {
 graph.sm-card-graph {
   min-height: 44px;
   margin-top: 4px;
-  border-radius: 6px;
+  border-radius: variables.$inner-radius;
 }
 
-.sm-section-row {
-  margin-bottom: 2px;
+// one row until it is unfolded: the row is the button
+.sm-folds {
+  transition: background-color variables.$animation-speed;
+}
+
+.sm-folds:hover {
+  background-color: variables.$bg-hover-color;
+}
+
+// disks and processes: a title line, then the rows
+.sm-card-header {
+  min-height: 26px;
+  margin-bottom: 4px;
+}
+
+// on a card, which has the color of the buttons
+.sm-card-header .qs-pill:not(.sm-sort-on) {
+  background-color: variables.$sunken-bg;
+}
+
+.sm-card-header .qs-pill:not(.sm-sort-on):hover {
+  background-color: variables.$bg-hover-color;
 }
 
 progressbar.sm-disk trough {
   min-height: 6px;
   border: none;
   border-radius: 999px;
-  background-color: variables.$tile-bg;
+  background-color: variables.$sunken-bg;
 }
 
 progressbar.sm-disk progress {
@@ -118,19 +138,31 @@ progressbar.sm-disk progress {
 
 .sm-process {
   min-height: 30px;
-  padding: 0 4px 0 10px;
+  // the hover reaches past the text, which lines up with the title
+  margin: 0 -8px;
+  padding: 0 4px 0 8px;
   border-radius: variables.$field-radius;
   transition: background-color variables.$animation-speed;
 }
 
 .sm-process:hover {
-  background-color: variables.$tile-bg;
+  background-color: variables.$bg-hover-color;
+}
+
+// only on the row under the pointer, or reached with Tab
+.sm-process:not(:hover) .sm-process-close:not(:focus-visible) {
+  opacity: 0;
 }
 
 .sm-process-value {
-  font-size: 13px;
+  font-size: variables.$text-detail;
   color: variables.$muted-fg;
   font-feature-settings: "tnum";
+}
+
+.sm-process-count {
+  font-size: variables.$text-caption;
+  color: variables.$muted-fg;
 }
 
 .sm-process-close {
@@ -146,16 +178,16 @@ progressbar.sm-disk progress {
 }
 
 .sm-process-close:hover {
-  background-color: variables.$bg-hover-color;
+  background-color: variables.$sunken-bg;
   color: variables.$critical-color;
 }
 
 .sm-end {
   background-color: variables.$critical-color;
-  color: variables.$on-highlight-fg;
+  color: rgb(15, 26, 32);
 }
 
 .sm-error {
-  font-size: 12px;
+  font-size: variables.$text-caption;
   color: variables.$critical-color;
 }

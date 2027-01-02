@@ -1,0 +1,73 @@
+@use "../../variables";
+
+// see clock.ts
+.cal-panel {
+  min-width: 300px;
+}
+
+.cal-today {
+  all: unset;
+  font-size: variables.$text-display;
+  font-weight: variables.$strong;
+}
+
+.cal-month {
+  font-weight: variables.$strong;
+}
+
+.cal-name {
+  font-size: variables.$text-caption;
+  color: variables.$muted-fg;
+}
+
+.cal-week {
+  font-size: variables.$text-caption;
+  color: variables.$faint-fg;
+  font-feature-settings: "tnum";
+}
+
+.cal-day {
+  min-width: 32px;
+  min-height: 28px;
+  border-radius: 999px;
+  font-size: variables.$text-detail;
+  font-feature-settings: "tnum";
+}
+
+.cal-other {
+  color: variables.$faint-fg;
+}
+
+.cal-now {
+  background-color: variables.$highlight-color;
+  color: variables.$on-highlight-fg;
+  font-weight: variables.$strong;
+}
+
+// timer.ts
+.timer-preset {
+  @include variables.button;
+  padding: 8px 4px;
+  border-radius: variables.$tile-radius;
+  font-size: variables.$text-detail;
+}
+
+.timer-own {
+  @include variables.field;
+  padding: 8px 4px;
+  font-size: variables.$text-detail;
+}
+
+.timer-running .qs-pill {
+  background-color: variables.$bg-color;
+}
+
+.timer-running .qs-pill:hover {
+  background-color: variables.$bg-hover-color;
+}
+
+.timer-rest {
+  font-size: variables.$text-title;
+  font-weight: variables.$strong;
+  font-feature-settings: "tnum";
+}

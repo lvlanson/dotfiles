@@ -7,13 +7,14 @@ import QuickSettings from "./modules/QuickSettings/quicksettings";
 
 // components
 import Workspaces from "./modules/Workspaces/workspaces"
-import Clock from "./modules/Clock/Clock"
+import Clock from "./modules/Clock/clock"
+import NowPlaying from "./modules/Media/nowPlaying"
 import { Gtk } from "ags/gtk4";
 import SystemMonitor from "./modules/SystemMonitor/systemmonitor";
 import MusicDownloader from "./modules/MusicDownloader/musicdownloader";
-import Caffeine from "./modules/Caffeine/caffeine";
 import Notifications from "./modules/Notifications/notifications";
 import Layouts from "./modules/Layouts/layouts";
+import RecordingTime from "./modules/Recording/recording";
 import Battery from "./modules/Battery/battery";
 import Visualizer from "./modules/Visualizer/visualizer";
 
@@ -37,16 +38,20 @@ export default function Bar({ gdkmonitor }: { gdkmonitor: Gdk.Monitor | Accessor
       <centerbox class="centerbox">
         <box $type="start" class="start">
           <Clock />
+          <NowPlaying />
         </box>
         <box $type="center">
           <Workspaces />
         </box>
         <box $type="end" class="end">
+          {/* status | tools | apps | messages and settings */}
           <Visualizer />
           <SystemMonitor />
-          <MusicDownloader />
-          <Caffeine />
-          <Layouts />
+          <box class="island-group">
+            <MusicDownloader />
+            <Layouts />
+            <RecordingTime />
+          </box>
           <Tray />
           <Notifications />
           <Battery />

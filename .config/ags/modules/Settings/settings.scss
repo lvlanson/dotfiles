@@ -1,37 +1,110 @@
-@use "sass:color";
 @use "../../variables";
 
-// see settings.ts. Four levels of text, each told apart by size, weight and
-// color: title (20 bold), heading (15 bold), label (14), small print (12 muted).
+// see settings.ts. Headings, labels and small print are told apart by size,
+// weight and color.
 // Space does the grouping: little within a group, much between sections.
-$row-line: color.change(variables.$muted-fg, $alpha: 0.12);
+$row-line: variables.$line-color;
 // controls are sunk into the group's surface
-$sunken: rgb(43, 43, 53);
+$sunken: variables.$sunken-bg;
 
-.st-card {
-  padding: 26px 30px 30px 30px;
-  font-size: 14px;
+.auth-card.st-card {
+  padding: 0;
+  font-size: variables.$text-body;
 }
 
-.st-title {
-  font-size: 20px;
-  font-weight: bold;
+// the list of pages
+.st-nav {
+  padding: 16px 12px;
+  border-right: 1px solid $row-line;
+}
+
+.st-nav-title {
+  margin-left: 12px;
+  margin-bottom: 8px;
+}
+
+.st-nav-item {
+  all: unset;
+  min-height: 20px;
+  padding: 8px 12px;
+  border-radius: variables.$tile-radius;
+  transition: background-color variables.$animation-speed;
+}
+
+.st-nav-item:hover {
+  background-color: variables.$tile-bg;
+}
+
+.st-nav-item.st-nav-on {
+  background-color: variables.$tile-bg;
+  color: variables.$highlight-color;
+  font-weight: variables.$strong;
+}
+
+.st-nav-item:focus-visible {
+  box-shadow: variables.$focus-glow;
+}
+
+.st-content {
+  padding: 16px;
+}
+
+.st-time {
+  font-feature-settings: "tnum";
+}
+
+// the accent: a sample, the hue and its code
+.st-swatch {
+  min-width: 24px;
+  min-height: 24px;
+  border-radius: 999px;
+  background-color: variables.$highlight-color;
+}
+
+.st-hex {
+  @include variables.field;
+  background-color: $sunken;
+  font-size: variables.$text-detail;
+}
+
+scale.st-hue trough {
+  min-height: 8px;
+  border: none;
+  border-radius: 999px;
+  background-image: linear-gradient(to right, hsl(0, 100%, 80%), hsl(60, 100%, 80%), hsl(120, 100%, 80%), hsl(180, 100%, 80%), hsl(240, 100%, 80%), hsl(300, 100%, 80%), hsl(360, 100%, 80%));
+}
+
+scale.st-hue highlight {
+  margin: 0;
+  background: none;
+  border: none;
+}
+
+scale.st-hue slider {
+  min-width: 16px;
+  min-height: 16px;
+  margin: -4px;
+  border: none;
+  border-radius: 999px;
+  background-image: none;
+  background-color: variables.$fg-color;
+  box-shadow: 0 0 0 2px $sunken;
 }
 
 .st-heading {
-  font-size: 15px;
-  font-weight: bold;
-  margin: 0 0 8px 2px;
+  font-size: variables.$text-body;
+  font-weight: variables.$strong;
+  margin: 0 0 8px 12px;
 }
 
 .st-group {
-  border-radius: 14px;
+  border-radius: variables.$tile-radius;
   background-color: variables.$tile-bg;
 }
 
 .st-row {
   min-height: 32px;
-  padding: 8px 14px;
+  padding: 8px 12px;
 }
 
 .st-row:not(:first-child) {
@@ -55,23 +128,23 @@ $sunken: rgb(43, 43, 53);
 
 .st-description,
 .st-footer {
-  font-size: 12px;
+  font-size: variables.$text-caption;
   color: variables.$muted-fg;
 }
 
 .st-footer {
-  margin: 8px 14px 0 14px;
+  margin: 8px 12px 0 12px;
 }
 
 .st-value {
-  font-size: 13px;
+  font-size: variables.$text-detail;
   color: variables.$muted-fg;
   font-feature-settings: "tnum";
 }
 
 // pick one: segments in a shared trough
 .st-choices {
-  border-radius: 10px;
+  border-radius: variables.$tile-radius;
   background-color: $sunken;
   padding: 3px;
 }
@@ -79,8 +152,8 @@ $sunken: rgb(43, 43, 53);
 .st-choice {
   all: unset;
   padding: 5px 6px;
-  border-radius: 8px;
-  font-size: 13px;
+  border-radius: variables.$inner-radius;
+  font-size: variables.$text-detail;
   color: variables.$muted-fg;
   transition: background-color variables.$animation-speed;
 }
@@ -99,7 +172,7 @@ $sunken: rgb(43, 43, 53);
   all: unset;
   padding: 5px 7px;
   border-radius: 999px;
-  font-size: 13px;
+  font-size: variables.$text-detail;
   color: variables.$muted-fg;
   background-color: $sunken;
   box-shadow: inset 0 0 0 1px transparent;
@@ -112,7 +185,7 @@ $sunken: rgb(43, 43, 53);
 
 .st-chip:checked {
   color: variables.$highlight-color;
-  background-color: color.change(variables.$highlight-color, $alpha: 0.14);
+  background-color: variables.fade(variables.$highlight-color, 14);
   box-shadow: inset 0 0 0 1px variables.$highlight-color;
 }
 

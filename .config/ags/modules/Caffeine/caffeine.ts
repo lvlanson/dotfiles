@@ -1,29 +1,25 @@
 import Gio from "gi://Gio?version=2.0";
-import Island from "../island";
 import GLib from "gi://GLib?version=2.0";
-import { Gtk } from "ags/gtk4";
-import GObject from "gnim/gobject";
 
 // Caffeine: keeps the screens from dimming, locking and turning off while on.
 // It asks hypridle for an idle inhibit over org.freedesktop.ScreenSaver (the
 // same way video players do) instead of stopping hypridle, so locking before
 // suspend keeps working. The inhibit ends with the D-Bus connection, so it
-// can't outlive ags.
+// can't outlive ags. Shown as a tile and an icon in the bar (QuickSettings).
 const BUS_NAME = "org.freedesktop.ScreenSaver";
 const OBJECT_PATH = "/org/freedesktop/ScreenSaver";
 
-const ICON_OFF = "󰾪";
-const ICON_ON = "󰅶";
+export const CAFFEINE_OFF = "󰾪";
+export const CAFFEINE_ON = "󰅶";
 
-export default class Caffeine extends Island {
+class Caffeine {
     private proxy: Gio.DBusProxy | null = null
     private cookie: number | null = null
-    private busy: boolean = false
+    private busy = false
+    private wanted = false
+    private listeners: Array<() => void> = []
 
     constructor() {
-        super(ICON_OFF, false);
-        this.set_tooltip_text("Caffeine: off");
-
         // hypridle owns the name; if it restarts, its inhibits are gone
         Gio.bus_watch_name(
             Gio.BusType.SESSION,
@@ -35,10 +31,14 @@ export default class Caffeine extends Island {
                 this.setState(null);
             },
         );
+    }
 
-        const gesture = new Gtk.GestureClick();
-        gesture.connect("pressed", () => this.toggle());
-        this.add_controller(gesture);
+    public get on(): boolean {
+        return this.cookie !== null;
+    }
+
+    public onChange(listener: () => void) {
+        this.listeners.push(listener);
     }
 
     private connectProxy() {
@@ -60,8 +60,14 @@ export default class Caffeine extends Island {
         );
     }
 
-    private toggle() {
-        if (this.busy || this.proxy === null) {
+    public toggle() {
+        this.set(!this.on);
+    }
+
+    // a change while the last one is still on its way is made up for afterwards
+    public set(state: boolean) {
+        this.wanted = state;
+        if (this.busy || this.proxy === null || state === this.on) {
             return;
         }
         this.busy = true;
@@ -79,8 +85,10 @@ export default class Caffeine extends Island {
                         this.setState(cookie);
                     } catch (err) {
                         print("caffeine: inhibit failed:", err);
+                        this.wanted = false;
                     }
                     this.busy = false;
+                    this.set(this.wanted);
                 },
             );
         } else {
@@ -98,6 +106,7 @@ export default class Caffeine extends Island {
                     }
                     this.setState(null);
                     this.busy = false;
+                    this.set(this.wanted);
                 },
             );
         }
@@ -106,15 +115,8 @@ export default class Caffeine extends Island {
     // cookie: the inhibit held, null when caffeine is off
     private setState(cookie: number | null) {
         this.cookie = cookie;
-        const on = cookie !== null;
-        this.islandLabel.set_label(on ? ICON_ON : ICON_OFF);
-        this.set_tooltip_text(on ? "Caffeine: on, the screens stay awake" : "Caffeine: off");
-        if (on) {
-            this.islandLabel.add_css_class("glow-color");
-        } else {
-            this.islandLabel.remove_css_class("glow-color");
-        }
+        for (const listener of this.listeners) listener();
     }
 }
 
-GObject.registerClass({ GTypeName: "Caffeine" }, Caffeine);
+export const caffeine = new Caffeine();

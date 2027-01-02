@@ -6,6 +6,9 @@ import { HueService, sleep } from "./controller/hueController";
 import { HueScene, HueZone } from "./model/hueModel";
 import { ColorStrip } from "./sceneColors";
 import { timeout, Timer } from "ags/time";
+import IconLabel from "../iconLabel";
+import LevelSlider from "../QuickSettings/levelSlider";
+import { clearBox, toggleClass } from "../ui";
 
 Gio._promisify(Gio.File.prototype, "load_contents_async", "load_contents_finish");
 Gio._promisify(Gio.File.prototype, "replace_contents_async");
@@ -18,6 +21,9 @@ const hueServiceStates = {
 
 // scene buttons per row
 const SCENE_COLUMNS = 3;
+const ICON_LIGHT = "\u{F0335}";
+const ICON_FOLDED = "\u{F0142}";
+const ICON_UNFOLDED = "\u{F0140}";
 // a tab with more content scrolls
 const TAB_MAX_HEIGHT = 555;
 
@@ -101,7 +107,6 @@ export class HueMenu extends Gtk.Box {
             } finally {
                 this.updatingWidgets = false;
             }
-            zoneControl.sliderActive(on);
             try {
                 const brightness = Number.parseInt((await this.hueService.getBrightness(zoneName)).toFixed(0));
                 zoneControl.setBrightnessSlider(brightness);
@@ -120,6 +125,11 @@ export class HueMenu extends Gtk.Box {
         } else {
             this.menuStack.set_visible_child_name(hueServiceStates.discover);
         }
+    }
+
+    // also when the panel closes
+    public foldScenes() {
+        for (const control of Object.values(this.zoneControls)) control.fold();
     }
 
     private async syncScenes() {
@@ -209,7 +219,6 @@ export class HueMenu extends Gtk.Box {
                 hscrollbarPolicy: Gtk.PolicyType.NEVER,
                 propagateNaturalHeight: true,
                 maxContentHeight: TAB_MAX_HEIGHT,
-                overlayScrolling: false,
                 cssClasses: ["qs-scroll", "hue-scroll"],
             });
             scroll.set_child(page);
@@ -244,7 +253,7 @@ export class HueMenu extends Gtk.Box {
                     if (!this.updatingWidgets) {
                         try {
                             await this.hueService.setPower(on, id);
-                            zoneControl.sliderActive(on);
+                            zoneControl.setOnToggle(on);
                         } catch (err) {
                             this.showError("ZoneControl Brightness", err as Error);
                         }
@@ -266,6 +275,11 @@ export class HueMenu extends Gtk.Box {
                     } catch (err) {
                         this.showError("Scene", err as Error);
                     }
+                });
+                // one at a time, so the page stays short
+                zoneControl.connect("unfold", () => {
+                    this.foldScenes();
+                    zoneControl.unfold();
                 });
                 (_zones[zone].isRoom ? rooms : zones).append(zoneControl);
             });
@@ -357,118 +371,110 @@ export class HueMenu extends Gtk.Box {
 
 }
 
+// a room or zone: its brightness with the name on it, a switch, and the scene
+// that is on. A click on the scene unfolds the others
 class HueZoneControl extends Gtk.Box {
-    private zoneId: string
-    private label: Gtk.Label
     private toggle: Gtk.Switch
-    private slider: Gtk.Scale
-    private sliderLabelBox: Gtk.Box
-    private sceneGrid: Gtk.Grid
+    private level: LevelSlider
+    private brightness: number
+    private sceneRow = new Gtk.Button({ cssClasses: ["hue-current"], visible: false })
+    private sceneName = new Gtk.Label({ xalign: 0, hexpand: true, ellipsize: Pango.EllipsizeMode.END })
+    private sceneCount = new Gtk.Label({ cssClasses: ["qs-value"] })
+    private sceneStrip = new Gtk.Box({ valign: Gtk.Align.CENTER })
+    private arrow = new IconLabel(ICON_FOLDED, { cssClasses: ["qs-fold"] })
+    private sceneGrid = new Gtk.Grid({ columnHomogeneous: true, columnSpacing: 8, rowSpacing: 8, cssClasses: ["hue-scenes"] })
+    private revealer = new Gtk.Revealer({ transitionType: Gtk.RevealerTransitionType.SLIDE_DOWN, transitionDuration: 200 })
     private sceneButtons: Record<string, Gtk.Button> = {}
     // the scenes the buttons were built for
     private sceneKey: string = ""
-    private updatingBrightness: boolean = false
     private brightnessTimer?: Timer
 
-    constructor(zoneId: string, on: boolean, brightness: number) {
-        super({
-            orientation: Gtk.Orientation.VERTICAL
-        });
-        this.zoneId = zoneId;
-        this.label = new Gtk.Label({
-            label: zoneId,
-            halign: Gtk.Align.START,
-            xalign: 0,
-            hexpand: true,
-        });
-        this.toggle = new Gtk.Switch({
-            halign: Gtk.Align.END,
-            valign: Gtk.Align.CENTER,
-            hexpand: false,
-            vexpand: false,
-            cssClasses: ["qs-switch"],
-            active: on,
-        });
-        this.slider = Gtk.Scale.new_with_range(
-            Gtk.Orientation.HORIZONTAL,
-            0,
-            100,
-            1
-        );
-        this.slider.set_hexpand(true);
-        this.slider.set_value(brightness);
-        this.slider.add_css_class("qs-scale");
-        // the mouse wheel scrolls the page, also with the pointer on a slider:
-        // switch off the scale's own scroll controller
-        const controllers = this.slider.observe_controllers();
-        for (let i = 0; i < controllers.get_n_items(); i++) {
-            const controller = controllers.get_item(i);
-            if (controller instanceof Gtk.EventControllerScroll) {
-                controller.set_propagation_phase(Gtk.PropagationPhase.NONE);
-            }
-        }
-
+    constructor(private zoneId: string, on: boolean, brightness: number) {
+        super({ orientation: Gtk.Orientation.VERTICAL });
+        this.brightness = brightness;
+        this.toggle = new Gtk.Switch({ valign: Gtk.Align.CENTER, cssClasses: ["qs-switch"], active: on });
         this.toggle.connect("state-set", (_, state) => {
             this.emit("toggled", state, zoneId);
         });
+        this.toggle.connect("notify::active", () => this.syncLevel());
+        this.level = new LevelSlider(
+            value => this.onSlide(value * 100),
+            () => this.toggle.set_active(!this.toggle.get_active()),
+            ["Switch off", "Switch on"], false,
+        );
+        const top = new Gtk.Box({ spacing: 12 });
+        top.append(this.level);
+        top.append(this.toggle);
+        this.append(top);
 
-        this.slider.connect("value-changed", widget => {
-            if (this.updatingBrightness) {
-                return;
-            }
-
-            this.brightnessTimer?.cancel();
-            const value = widget.get_value();
-
-            this.brightnessTimer = timeout(300, () => {
-                this.brightnessTimer = undefined;
-                this.emit(
-                    "value-changed",
-                    value,
-                    this.zoneId
-                )
-            });
+        const row = new Gtk.Box({ spacing: 12 });
+        for (const part of [this.sceneStrip, this.sceneName, this.sceneCount, this.arrow]) row.append(part);
+        this.sceneRow.set_child(row);
+        this.sceneRow.connect("clicked", () => {
+            if (this.unfolded) this.fold();
+            else this.emit("unfold");
         });
-
-        this.sliderLabelBox = new Gtk.Box({
-            orientation: Gtk.Orientation.HORIZONTAL,
-            halign: Gtk.Align.FILL,
-        });
-        this.sliderLabelBox.append(this.label);
-        this.sliderLabelBox.append(this.toggle);
-        this.append(this.sliderLabelBox);
-        this.append(this.slider);
-
-        this.sceneGrid = new Gtk.Grid({
-            columnHomogeneous: true,
-            columnSpacing: 6,
-            rowSpacing: 6,
-            visible: false,
-        });
-        this.append(this.sceneGrid);
+        this.append(this.sceneRow);
+        this.revealer.set_child(this.sceneGrid);
+        this.append(this.revealer);
+        this.syncLevel();
     }
 
-    // one button per scene, the active one lit up; hidden for zones without scenes
+    // waits until the slider rests before the bridge is asked
+    private onSlide(value: number) {
+        this.brightness = value;
+        this.syncLevel();
+        this.brightnessTimer?.cancel();
+        this.brightnessTimer = timeout(300, () => {
+            this.brightnessTimer = undefined;
+            this.emit("value-changed", value, this.zoneId);
+        });
+    }
+
+    private syncLevel() {
+        const on = this.toggle.get_active();
+        this.level.update(this.brightness / 100, !on, ICON_LIGHT, this.zoneId, on ? `${Math.round(this.brightness)}%` : "Off");
+    }
+
+    public get unfolded(): boolean {
+        return this.revealer.get_reveal_child();
+    }
+
+    public unfold() {
+        this.revealer.set_reveal_child(true);
+        this.arrow.set_label(ICON_UNFOLDED);
+    }
+
+    public fold() {
+        this.revealer.set_reveal_child(false);
+        this.arrow.set_label(ICON_FOLDED);
+    }
+
+    // one button per scene, the active one outlined; hidden for zones without scenes
     public setScenes(scenes: HueScene[]) {
         const key = JSON.stringify(scenes.map(scene => [scene.id, scene.name, scene.colors]));
         if (key !== this.sceneKey) {
             this.sceneKey = key;
             this.buildSceneButtons(scenes);
         }
-        for (const scene of scenes) {
-            const button = this.sceneButtons[scene.id];
-            if (scene.active) button.add_css_class("hue-scene-active");
-            else button.remove_css_class("hue-scene-active");
+        for (const scene of scenes) toggleClass(this.sceneButtons[scene.id], "hue-scene-active", scene.active);
+
+        const active = scenes.find(scene => scene.active);
+        clearBox(this.sceneStrip);
+        if (active) {
+            const strip = new ColorStrip(active.colors);
+            strip.widthRequest = 36;
+            strip.set_hexpand(false);
+            this.sceneStrip.append(strip);
         }
+        this.sceneStrip.set_visible(active !== undefined);
+        this.sceneName.set_label(active?.name ?? "Choose a scene");
+        this.sceneCount.set_label(`${scenes.length} scene${scenes.length === 1 ? "" : "s"}`);
+        this.sceneRow.set_visible(scenes.length > 0);
     }
 
     private buildSceneButtons(scenes: HueScene[]) {
-        let child = this.sceneGrid.get_first_child();
-        while (child) {
-            const next = child.get_next_sibling();
-            this.sceneGrid.remove(child);
-            child = next;
-        }
+        for (let child = this.sceneGrid.get_first_child(); child; child = this.sceneGrid.get_first_child()) this.sceneGrid.remove(child);
         this.sceneButtons = {};
         scenes.forEach((scene, i) => {
             const button = new Gtk.Button({ cssClasses: ["hue-scene"], tooltipText: scene.name });
@@ -488,7 +494,6 @@ class HueZoneControl extends Gtk.Box {
         for (let i = scenes.length; i < SCENE_COLUMNS; i++) {
             this.sceneGrid.attach(new Gtk.Box(), i, 0, 1, 1);
         }
-        this.sceneGrid.set_visible(scenes.length > 0);
     }
 
     public get zone(): string {
@@ -496,20 +501,15 @@ class HueZoneControl extends Gtk.Box {
     }
 
     public setBrightnessSlider(value: number) {
-        this.updatingBrightness = true;
-        try {
-            this.slider.set_value(value);
-        } finally {
-            this.updatingBrightness = false;
-        }
+        // the slider is being moved: the bridge still reports the old level
+        if (this.brightnessTimer) return;
+        this.brightness = value;
+        this.syncLevel();
     }
 
     public setOnToggle(on: boolean) {
         this.toggle.set_active(on);
-    }
-
-    public sliderActive(state: boolean) {
-        this.slider.set_sensitive(state);
+        this.syncLevel();
     }
 }
 
@@ -540,5 +540,7 @@ GObject.registerClass({
         "scene-selected": {
             param_types: [GObject.TYPE_STRING],
         },
+        // the others are to fold
+        "unfold": {},
     }
 }, HueZoneControl)

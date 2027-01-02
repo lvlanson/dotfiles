@@ -2,7 +2,7 @@
 // (left to right). Picking one switches every workspace of that monitor right
 // away and is remembered across restarts (set_monitor_layout in
 // hypr/modules/monitors.lua, state in ~/.local/state/hypr/monitor-layouts).
-// "Make main" picks the monitor for the bar and the notifications (mainMonitor.ts).
+// The star picks the monitor for the bar and the notifications (mainMonitor.ts).
 // Own layouts are drawn in the editor (editor.ts): "New layout", and a right
 // click on one of them edits it.
 import { Gtk } from "ags/gtk4";
@@ -10,6 +10,7 @@ import { execAsync } from "ags/process";
 import AstalHyprland from "gi://AstalHyprland";
 import GObject from "gnim/gobject";
 import Pango from "gi://Pango?version=1.0";
+import { iconButton } from "../iconLabel";
 import Island from "../island";
 import { openLayoutEditor } from "./editor";
 import { mainMonitorName, setMainMonitor } from "../mainMonitor";
@@ -79,7 +80,7 @@ export default class Layouts extends Island {
 
         const header = new Gtk.Box({ spacing: 6 });
         header.append(new Gtk.Label({ label: "Layouts", cssClasses: ["qs-title"], hexpand: true, xalign: 0 }));
-        const add = new Gtk.Button({ label: "+  New layout", cssClasses: ["qs-pill"], valign: Gtk.Align.CENTER });
+        const add = new Gtk.Button({ label: "+  New layout", cssClasses: ["qs-pill", "qs-head-pill"], valign: Gtk.Align.CENTER });
         add.connect("clicked", () => {
             this.popover!.popdown();
             openLayoutEditor(null, () => {});
@@ -87,7 +88,7 @@ export default class Layouts extends Island {
         header.append(add);
         this.popoverBox!.append(header);
 
-        this.content = new Gtk.Box({ orientation: Gtk.Orientation.VERTICAL, spacing: 14 });
+        this.content = new Gtk.Box({ orientation: Gtk.Orientation.VERTICAL, spacing: 16 });
         this.popoverBox!.append(this.content);
 
         this.popover!.connect("show", () => this.refresh());
@@ -138,17 +139,17 @@ export default class Layouts extends Island {
         const title = new Gtk.Box({ spacing: 8 });
         title.append(new Gtk.Label({
             label: monitor.get_model() || monitor.get_name(),
-            cssClasses: ["qs-section"],
+            tooltipText: monitor.get_name(),
+            cssClasses: ["ly-screen"],
             xalign: 0,
+            hexpand: true,
             ellipsize: Pango.EllipsizeMode.END,
         }));
-        title.append(new Gtk.Label({ label: monitor.get_name(), cssClasses: ["qs-section", "ly-output"], xalign: 0, hexpand: true }));
-        // the main monitor has the bar and the notifications
+        // the star: the main monitor has the bar and the notifications
         if (several || isMain) {
-            const main = new Gtk.Button({
-                label: isMain ? "󰓎  Main" : "󰓒  Make main",
-                cssClasses: isMain ? ["qs-pill", "ly-main", "ly-main-on"] : ["qs-pill", "ly-main"],
-                tooltipText: isMain ? "Has the bar and the notifications" : "Move the bar and the notifications here",
+            const main = iconButton(isMain ? "\u{F04CE}" : "\u{F04D2}", {
+                cssClasses: isMain ? ["qs-small-button", "ly-star", "ly-main-on"] : ["qs-small-button", "ly-star"],
+                tooltipText: isMain ? "Main screen: has the bar and the notifications" : "Make this the main screen, with the bar and the notifications",
                 valign: Gtk.Align.CENTER,
             });
             if (!isMain) {

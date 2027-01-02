@@ -4,6 +4,26 @@
 // Every color, size and shared widget style of the shell lives here, so the
 // modules only pick from it. Nothing in this file produces CSS by itself.
 
+// TYPE: five sizes and two weights, nothing in between
+$text-caption: 12px;  // section labels, states, times
+$text-detail: 13px;   // values, small buttons, second lines
+$text-body: 15px;     // everything you read
+$text-title: 18px;    // the title of a panel or window
+$text-display: 28px;  // one large number or date
+$strong: 600;
+// icons, apart from the text
+$icon-s: 16px;
+$icon-m: 18px;
+$icon-l: 28px;
+
+// SPACE: steps of 4. Gaps set in the modules (spacing: 4 | 8 | 12 | 16) use the same
+$space-1: 4px;
+$space-2: 8px;
+$space-3: 12px;
+$space-4: 16px;
+// every panel's header is this high, so titles don't jump between pages
+$header-height: 36px;
+
 // text
 $fg-color: rgb(255, 255, 255);
 // secondary text and icons: captions, hints, times, inactive icons
@@ -11,27 +31,41 @@ $muted-fg: rgb(196, 202, 214);
 // even fainter: disabled bits, the level of a muted slider
 $faint-fg: color.change($muted-fg, $alpha: 0.5);
 // text and icons on the highlight color (a lit-up tile, a primary button)
-$on-highlight-fg: rgb(15, 26, 32);
+$on-highlight-fg: var(--on-accent);
 
 // surfaces
-// bar islands and popovers
+// bar islands
 $bg-color: rgba(45, 45, 55, 0.9);
+// popovers: glass, Hyprland blurs what is behind (hypr/modules/appearance.lua)
+$glass-bg: rgba(45, 45, 55, 0.85);
 // floating cards: dialogs, notifications, the OSD
 $card-bg: rgba(45, 45, 55, 0.97);
 // tiles, text fields and buttons on a popover or card
-$tile-bg: rgb(58, 58, 72);
-$bg-hover-color: rgba(72, 72, 89, 0.9);
+// (light on top of it, so they stand out from the glass whatever is behind)
+$tile-bg: rgba(214, 214, 255, 0.085);
+$bg-hover-color: rgba(214, 214, 255, 0.16);
+// an island of the bar under the pointer or with its panel open
+$island-hover-color: rgba(72, 72, 89, 0.9);
 // the dimmed screen behind a dialog
 $backdrop-color: rgba(0, 0, 0, 0.45);
 
 // accent
-$highlight-color: rgb(183, 243, 255);
+// filled in by modules/theme.ts: ice blue, your own colour or the wallpaper's
+$highlight-color: var(--accent);
 // a lit-up tile or primary button under the pointer
-$highlight-hover: rgb(212, 248, 255);
+$highlight-hover: color-mix(in srgb, var(--accent) 60%, white);
+// something that is on, in a panel: tinted glass, the same for tiles and sliders
+$lit-bg: color-mix(in srgb, var(--accent) 38%, #{$tile-bg});
+$lit-hover: color-mix(in srgb, var(--accent) 48%, #{$tile-bg});
 // errors, critical notifications, destructive actions, low battery
-$critical-color: rgb(255, 180, 170);
+$critical-color: var(--warning);
 
-// glow
+// a colour that lets through what is behind it: fade($highlight-color, 50)
+@function fade($color, $percent) {
+  @return color-mix(in srgb, #{$color} #{$percent * 1%}, transparent);
+}
+
+// glow (modules/theme.ts has the other styles to pick from)
 // the opaque part of the glow, right at the edge; the blur softens it
 $highlight-size: 2px;
 // blur of the islands' glow. The blur fades out over its whole radius, but its
@@ -46,16 +80,23 @@ $glow: 0 0 $glow-blur $highlight-size $highlight-color;
 $focus-glow: 0 0 0 1px $highlight-color, 0 0 6px $highlight-color;
 
 // shapes and motion
-$border-radius-small: 15px;
-$field-radius: 10px;
+// panel, tile in a panel, and what sits in a tile
+$border-radius-small: 12px;
+$tile-radius: 8px;
+$field-radius: 8px;
+$inner-radius: 6px;
+// lines between rows, and controls sunk into a tile
+$line-color: color.change($muted-fg, $alpha: 0.14);
+$sunken-bg: rgb(43, 43, 53);
 $icon-size: 12px;
 $icon-margin: 5px;
 // room left and right inside an island of the bar
 $island-padding: 13px;
-// margin around the content of an island's popover: clearly more than the gaps
-// between the items in it (9 to 16px), so they read as one block
-$popover-padding: 24px;
+$popover-padding: $space-4;
+// one curve: hovers at $animation-speed, things that open or move at $move-speed
 $animation-speed: 0.1s;
+$move-speed: 0.2s;
+$curve: cubic-bezier(0.2, 0, 0, 1);
 
 // a size in the bar: the base size times the bar's scale (settings window:
 // Bar > Size). modules/barScale.ts sets --bar-scale on .centerbox and every
@@ -94,13 +135,17 @@ $animation-speed: 0.1s;
 // a pill button with a label
 @mixin button {
   all: unset;
-  padding: 7px 16px;
+  padding: 8px 16px;
   border-radius: 999px;
   background-color: $tile-bg;
-  transition: background-color $animation-speed;
+  transition: background-color $animation-speed, box-shadow $animation-speed;
 
   &:hover {
     background-color: $bg-hover-color;
+  }
+
+  &:focus-visible {
+    box-shadow: $focus-glow;
   }
 
   &:disabled {
@@ -112,7 +157,7 @@ $animation-speed: 0.1s;
 @mixin button-primary {
   background-color: $highlight-color;
   color: $on-highlight-fg;
-  font-weight: bold;
+  font-weight: $strong;
 
   &:hover {
     background-color: $highlight-hover;

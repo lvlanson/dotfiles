@@ -2,7 +2,7 @@ import { Accessor, For, This } from "ags"
 import app from "ags/gtk4/app"
 import style from "./bar.scss"
 import Bar from "./NewBar"
-import OsdWindow from "./modules/OSD/osd"
+import { showBrightness, startOsd } from "./modules/OSD/osd"
 import DimWindow from "./modules/Dim/dim"
 import { startPolkitAgent } from "./modules/Polkit/polkit"
 import { toggleKeybinds } from "./modules/Keybinds/keybinds"
@@ -14,55 +14,37 @@ import Astal from "gi://Astal?version=4.0"
 import Gdk from "gi://Gdk?version=4.0"
 import { mainMonitor, setMainMonitor, startMainMonitor } from "./modules/mainMonitor"
 import { toggleSettings } from "./modules/Settings/settings"
-import { toggleQuickSettings } from "./modules/QuickSettings/quicksettings"
-import { execAsync } from "ags/process"
-import AstalHyprland from "gi://AstalHyprland"
+import { addVpnFile, toggleQuickSettings } from "./modules/QuickSettings/quicksettings"
+import { toggleClipboard } from "./modules/Clipboard/clipboard"
+import { startTheme } from "./modules/theme"
+import { startQuiet } from "./modules/Notifications/quiet"
+import { startGameMode } from "./modules/GameMode/gameMode"
+import { startNightLight } from "./modules/NightLight/nightLight"
 import { Gtk } from "ags/gtk4"
 import { startBarScale } from "./modules/barScale"
 import { toggleSystemMonitor } from "./modules/SystemMonitor/systemmonitor"
 import { toggleVisualizer } from "./modules/Visualizer/visualizer"
 
-// OSD and dim overlay for every monitor. Monitors come and go (a screen that
+// Dim overlay for every monitor. Monitors come and go (a screen that
 // sleeps or a TV that is switched off counts as unplugged and comes back as a
 // new monitor), so the windows follow app.monitors instead of being made once.
-interface MonitorWindows {
-  osd: InstanceType<typeof OsdWindow>
-  dim: InstanceType<typeof DimWindow>
-}
-const monitorWindows = new Map<Gdk.Monitor, MonitorWindows>()
+const dimWindows = new Map<Gdk.Monitor, InstanceType<typeof DimWindow>>()
 let dimmed = false
 
-function syncMonitorWindows() {
+function syncDimWindows() {
   const monitors = app.monitors
-  for (const [monitor, windows] of monitorWindows) {
+  for (const [monitor, dim] of dimWindows) {
     if (!monitors.includes(monitor)) {
-      windows.osd.destroy()
-      windows.dim.destroy()
-      monitorWindows.delete(monitor)
+      dim.destroy()
+      dimWindows.delete(monitor)
     }
   }
   for (const monitor of monitors) {
-    if (monitorWindows.has(monitor)) continue
-    const osd = new OsdWindow(monitor)
-    osd.present()
+    if (dimWindows.has(monitor)) continue
     const dim = new DimWindow(monitor)
     // a monitor that comes back while idle is dimmed right away
     if (dimmed) dim.dim()
-    monitorWindows.set(monitor, { osd, dim })
-  }
-}
-
-// brightness OSD on the focused monitor (the laptop's screen, usually)
-async function showBrightnessOsd() {
-  try {
-    // "device,class,current,percent%,max"
-    const percent = parseInt((await execAsync(["brightnessctl", "-m", "-c", "backlight"])).split(",")[3])
-    const focused = AstalHyprland.get_default().get_focused_monitor()?.get_name()
-    syncMonitorWindows()
-    const monitor = app.monitors.find(m => m.get_connector() === focused) ?? app.monitors[0]
-    if (monitor && !isNaN(percent)) monitorWindows.get(monitor)?.osd.showBrightness(percent)
-  } catch (err) {
-    print("brightness osd failed:", err)
+    dimWindows.set(monitor, dim)
   }
 }
 
@@ -79,6 +61,12 @@ app.start({
     const [command, state] = argv
     if (command === "keybinds") {
       toggleKeybinds()
+      res("ok")
+      return
+    }
+    // `ags request clipboard`: the clipboard history (SUPER + SHIFT + V)
+    if (command === "clipboard") {
+      toggleClipboard()
       res("ok")
       return
     }
@@ -101,10 +89,15 @@ app.start({
     }
     // `ags request osd brightness`: after brightnessctl changed it (keybinds.lua)
     if (command === "osd" && state === "brightness") {
-      showBrightnessOsd().then(() => res("ok"))
+      showBrightness().then(() => res("ok"))
       return
     }
-    // `ags request quicksettings [wifi|output]` (output: SUPER + CTRL + A)
+    // `ags request vpn add <file>`: a WireGuard or OpenVPN file
+    if (command === "vpn" && state === "add" && argv[2]) {
+      addVpnFile(argv[2]).then(res)
+      return
+    }
+    // `ags request quicksettings [wifi|vpn|output]` (output: SUPER + CTRL + A)
     if (command === "quicksettings") {
       toggleQuickSettings(state)
       res("ok")
@@ -133,12 +126,12 @@ app.start({
       return
     }
     if (command !== "dim" || (state !== "on" && state !== "off")) {
-      res("usage: dim on|off | keybinds | layouts | visualizer | system | layout-editor | main <output> | osd brightness | settings | quicksettings [wifi|output] | power shutdown|reboot|logout")
+      res("usage: dim on|off | keybinds | clipboard | layouts | visualizer | system | layout-editor | main <output> | osd brightness | settings | quicksettings [wifi|vpn|output] | vpn add <file> | power shutdown|reboot|logout")
       return
     }
     dimmed = state === "on"
-    syncMonitorWindows()
-    for (const { dim } of monitorWindows.values()) {
+    syncDimWindows()
+    for (const dim of dimWindows.values()) {
       dimmed ? dim.dim() : dim.undim()
     }
     res("ok")
@@ -150,6 +143,9 @@ app.start({
     const gtkSettings = Gtk.Settings.get_default()!
     gtkSettings.gtk_interface_color_scheme = Gtk.InterfaceColorScheme.DARK
 
+    // accent colour and glow, for the other programs too
+    startTheme()
+
     // size of the bar, from the settings window
     startBarScale()
 
@@ -159,10 +155,15 @@ app.start({
     // notification daemon and popups (replaces swaync)
     startNotifications()
 
+    // volume, microphone and brightness changes
+    startOsd()
+    startNightLight()
+    startQuiet()
+    startGameMode()
 
-    // OSD and dim overlay on every monitor, also on ones plugged in later
-    syncMonitorWindows()
-    app.connect("notify::monitors", () => syncMonitorWindows())
+    // dim overlay on every monitor, also on ones plugged in later
+    syncDimWindows()
+    app.connect("notify::monitors", () => syncDimWindows())
 
     // the bar sits on the main monitor (picked in the layout panel); it is made
     // once and its window moves when another one is picked or the main one is

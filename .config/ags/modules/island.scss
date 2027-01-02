@@ -3,8 +3,6 @@
 // the content box of an island's popover, see island.ts
 // the only place that sets its margin, a panel's own class just sets its width
 .menu-popover {
-  background-color: variables.$bg-color;
-  border-radius: variables.$border-radius-small;
   padding: variables.$popover-padding;
   margin: 0;
 }
@@ -12,4 +10,53 @@
 // without the theme's own padding, which would add to it
 popover.island-popover>contents {
   padding: 0;
+}
+
+// panels open with a short slide from the bar (not with reduced motion: GTK
+// switches CSS animations off then)
+@keyframes panel-open {
+  from { opacity: 0; transform: translateY(-8px); }
+}
+
+popover.island-popover>contents {
+  animation: panel-open variables.$move-speed variables.$curve;
+}
+
+// several islands in one: it has the look, they light up on their own
+.island-group {
+  border-spacing: 0;
+}
+
+.centerbox>box>.island-group {
+  padding: 0;
+}
+
+// each fills its part of the island up to the edge, the outer ones with its curve
+.island-group>.hoverable {
+  padding: variables.bar(5px) variables.bar(11px);
+}
+
+.island-group>.hoverable:first-child {
+  padding-left: variables.bar(12px);
+  border-top-left-radius: variables.bar(14px);
+  border-bottom-left-radius: variables.bar(14px);
+}
+
+.island-group>.hoverable:last-child {
+  padding-right: variables.bar(12px);
+  border-top-right-radius: variables.bar(14px);
+  border-bottom-right-radius: variables.bar(14px);
+}
+
+// something arrived: the glow flares up and settles again. No motion with
+// reduced motion, GTK switches the animation off
+@keyframes island-flare {
+  15% {
+    background-color: color-mix(in srgb, variables.$highlight-color 45%, variables.$bg-color);
+    box-shadow: 0 0 variables.bar(5px) variables.bar(3px) variables.$highlight-color;
+  }
+}
+
+.centerbox>box>.island-flare {
+  animation: island-flare 1.4s ease-out;
 }

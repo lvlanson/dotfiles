@@ -1,55 +1,47 @@
-@use "sass:color";
 @use "../../variables";
 
-// a floating card like the notification popups; the margin leaves room for
-// its glow inside the OSD window
-.overlay-container {
+// see osd.ts. The margin leaves room for the glow inside its window
+.osd-pill {
   @include variables.card;
-  margin: 18px 18px 100px 18px;
-  padding: 10px 16px 12px 16px;
-  font-size: 13px;
-  // a thinner bright edge than the other cards, then a wide transparent fade
-  // (blur + spread have to fit in the margin above)
-  box-shadow:
-    0 0 3px 0.5px color.change(variables.$highlight-color, $alpha: 0.8),
-    0 0 16px 1px color.change(variables.$highlight-color, $alpha: 0.4);
+  margin: 24px 24px 72px 24px;
+  padding: 12px 20px;
+  border-radius: 999px;
+  opacity: 0;
+  transition: opacity variables.$move-speed variables.$curve;
 }
 
-// volume / brightness level: the slider of quick settings without its knob
-// (it only shows the level, see osd.tsx)
-.volume-scale {
-  @include variables.scale;
-  margin-top: 6px;
-}
-
-// thinner than the quick settings slider
-.volume-scale trough,
-.volume-scale highlight {
-  min-height: 5px;
-}
-
-.volume-scale slider {
-  min-width: 0;
-  min-height: 0;
-  margin: 0;
-  background: none;
-  box-shadow: none;
-}
-
-// the fill level is the same value as the highlight
-.volume-scale fill {
-  background: none;
-}
-
-// the scale is insensitive (it only displays), keep GTK from greying it out
-.volume-scale:disabled {
+.osd-pill.osd-shown {
   opacity: 1;
 }
 
-.volume-scale:disabled trough {
+.osd-icon {
+  font-size: variables.$icon-m;
+}
+
+.osd-value {
+  font-feature-settings: "tnum";
+}
+
+progressbar.osd-bar trough {
+  min-width: 140px;
+}
+
+progressbar.osd-bar trough,
+progressbar.osd-bar progress {
+  min-height: 8px;
+  border: none;
+  border-radius: 999px;
+}
+
+progressbar.osd-bar trough {
   background-color: variables.$tile-bg;
 }
 
-.volume-scale:disabled highlight {
+progressbar.osd-bar progress {
+  background-image: none;
   background-color: variables.$highlight-color;
+}
+
+.osd-muted progressbar.osd-bar progress {
+  background-color: variables.$faint-fg;
 }

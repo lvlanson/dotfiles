@@ -14,12 +14,12 @@
   min-width: variables.bar(22px);
   padding: variables.bar(1px) variables.bar(4px);
   border-radius: 999px;
-  font-weight: bold;
+  font-weight: variables.$strong;
   color: rgba(255, 255, 255, 0.55);
   // slower than $animation-speed: the pill is seen stretching open
-  transition: min-width 0.2s ease-out,
-    background-color 0.2s ease-out,
-    color 0.2s ease-out;
+  transition: min-width variables.$move-speed variables.$curve,
+    background-color variables.$move-speed variables.$curve,
+    color variables.$move-speed variables.$curve;
 }
 
 .workspace-button label {

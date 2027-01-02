@@ -1,16 +1,17 @@
 @use "../../variables";
 
-.ly-output {
-  font-weight: normal;
-  color: variables.$faint-fg;
+.ly-screen {
+  font-size: variables.$text-detail;
+  font-weight: variables.$strong;
+  color: variables.$muted-fg;
 }
 
 .ly-tile {
-  padding: 10px 8px 8px 8px;
+  padding: 8px;
 }
 
 .ly-label {
-  font-weight: bold;
+  font-weight: variables.$strong;
 }
 
 .qs-tile:not(.qs-tile-on) .ly-label {
@@ -18,12 +19,12 @@
 }
 
 .ly-hint {
-  font-size: 12px;
+  font-size: variables.$text-caption;
 }
 
 // editor
 .ly-editor {
-  padding: 22px;
+  padding: 24px;
 }
 
 .ly-name {
@@ -35,12 +36,12 @@
   color: variables.$critical-color;
 }
 
-// main monitor pill next to the monitor name
-.ly-main {
-  font-size: 12px;
-  padding: 2px 10px;
+// the star ends where the tiles do, its padding sticks out
+.ly-star {
+  margin-right: -8px;
 }
 
+// the star of the main monitor
 .ly-main-on {
-  @include variables.button-primary;
+  color: variables.$highlight-color;
 }

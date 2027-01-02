@@ -3,6 +3,7 @@
 +-------------------------------------------------+
 | A | B | C                             X | Y | Z |
 +-------------------------------------------------+
+Small islands like the bar's, colours from config/look.lua
 --]]
 return {
 	"https://github.com/nvim-lualine/lualine.nvim",
@@ -46,18 +47,45 @@ return {
 				end,
 				separator = { left = "", right = "" },
 			},
-			"encoding",
-			"fileformat",
+			-- only when they are unusual
+			{
+				"encoding",
+				cond = function()
+					return vim.bo.fileencoding ~= "" and vim.bo.fileencoding ~= "utf-8"
+				end,
+			},
+			{
+				"fileformat",
+				cond = function()
+					return vim.bo.fileformat ~= "unix"
+				end,
+			},
 			"filetype",
 		}
 
+		opts.options.theme = require("config.look").lualine_theme()
 		require("lualine").setup(opts)
 	end,
 	opts = {
 		options = {
-			theme = "iceberg_dark",
+			component_separators = "",
+			section_separators = { left = "\u{e0b4}", right = "\u{e0b6}" },
+			globalstatus = true,
 		},
+		-- their own short line instead of a long buffer name
+		extensions = { "fzf", "lazy", "mason", "oil" },
 		sections = {
+			lualine_a = {
+				{
+					"mode",
+					separator = { left = "\u{e0b6}", right = "\u{e0b4}" },
+					fmt = function(mode)
+						return mode:sub(1, 1) .. mode:sub(2):lower()
+					end,
+				},
+			},
+			lualine_c = { { "filename", path = 1, symbols = { modified = "●", readonly = "\u{f033e}" } } },
+			lualine_z = { { "location", separator = { left = "\u{e0b6}", right = "\u{e0b4}" } } },
 			lualine_b = {
 				-- 1. Recording indicator (visible only when recording)
 				{

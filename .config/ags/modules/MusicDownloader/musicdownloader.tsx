@@ -43,8 +43,7 @@ export default class MusicDownloader extends Island {
         super(ICON);
         this.islandLabel.set_use_markup(true);
         this.popoverBox!.add_css_class("qs-panel");
-        this.popoverBox!.set_spacing(14);
-        this.setKeyboardFocus();
+        this.popoverBox!.set_spacing(12);
         try {
             Gio.File.new_for_path(MUSIC_DIR).make_directory_with_parents(null);
         } catch {
@@ -63,7 +62,7 @@ export default class MusicDownloader extends Island {
         this.linkEntry = new Gtk.Entry({
             placeholderText: "Paste a link",
             cssClasses: ["dl-entry"],
-            widthChars: 34,
+            hexpand: true,
             secondaryIconName: "edit-paste-symbolic",
             secondaryIconTooltipText: "Paste",
         });
@@ -100,8 +99,8 @@ export default class MusicDownloader extends Island {
 
         // latest downloads
         this.recentBox = new Gtk.Box({ orientation: Gtk.Orientation.VERTICAL, spacing: 2 });
-        this.recentSection = new Gtk.Box({ orientation: Gtk.Orientation.VERTICAL, spacing: 6 });
-        this.recentSection.append(new Gtk.Label({ label: "RECENT", halign: Gtk.Align.START, cssClasses: ["qs-section"] }));
+        this.recentSection = new Gtk.Box({ orientation: Gtk.Orientation.VERTICAL, spacing: 6, cssClasses: ["qs-group"] });
+        this.recentSection.append(new Gtk.Label({ label: "Recent", halign: Gtk.Align.START, cssClasses: ["qs-group-title"] }));
         this.recentSection.append(this.recentBox);
         this.popoverBox!.append(this.recentSection);
 
@@ -320,6 +319,7 @@ export default class MusicDownloader extends Island {
                 ellipsize: Pango.EllipsizeMode.END,
                 xalign: 0,
                 hexpand: true,
+                maxWidthChars: 1,
             }));
             button.set_child(row);
             button.connect("clicked", () => this.open(path));

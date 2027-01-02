@@ -45,9 +45,20 @@ class Cover extends Gtk.Picture {
 
 GObject.registerClass({ GTypeName: "MediaCover" }, Cover);
 
-class PlayerCard extends Gtk.Box {
+// the cover once more behind the card: blurred and darkened in the CSS. It asks
+// for no room of its own
+class Backdrop extends Gtk.Picture {
+    vfunc_measure(_orientation: Gtk.Orientation, _forSize: number): [number, number, number, number] {
+        return [0, 0, -1, -1];
+    }
+}
+
+GObject.registerClass({ GTypeName: "MediaBackdrop" }, Backdrop);
+
+class PlayerCard extends Gtk.Overlay {
     public readonly player: AstalMpris.Player
     private handlers: number[] = []
+    private backdrop = new Backdrop({ contentFit: Gtk.ContentFit.COVER, cssClasses: ["media-backdrop"], visible: false })
     private cover = new Cover({ contentFit: Gtk.ContentFit.COVER, cssClasses: ["media-cover"] })
     private noCover = new IconLabel(ICON_NO_COVER, { cssClasses: ["media-no-cover"] })
     private coverStack = new Gtk.Stack({ cssClasses: ["media-cover-box"], overflow: Gtk.Overflow.HIDDEN })
@@ -65,12 +76,16 @@ class PlayerCard extends Gtk.Box {
     private seekedAt = 0
 
     constructor(player: AstalMpris.Player) {
-        super({ orientation: Gtk.Orientation.VERTICAL, spacing: 12, cssClasses: ["media-card"] });
+        super({ cssClasses: ["media-card"], overflow: Gtk.Overflow.HIDDEN });
         this.player = player;
+        const content = new Gtk.Box({ orientation: Gtk.Orientation.VERTICAL, spacing: 12, cssClasses: ["media-content"] });
+        this.set_child(this.backdrop);
+        this.add_overlay(content);
+        this.set_measure_overlay(content, true);
 
         // a large cover on the left; on its right the player, title, artist
         // and the buttons at the bottom; the seek bar runs under both
-        const top = new Gtk.Box({ spacing: 14 });
+        const top = new Gtk.Box({ spacing: 12 });
         this.coverStack.add_named(this.cover, "cover");
         this.coverStack.add_named(this.noCover, "none");
         this.coverStack.set_size_request(COVER_SIZE, COVER_SIZE);
@@ -82,13 +97,13 @@ class PlayerCard extends Gtk.Box {
         text.append(this.title);
         text.append(this.artist);
         side.append(text);
-        const controls = new Gtk.Box({ spacing: 6, halign: Gtk.Align.START, valign: Gtk.Align.END });
+        const controls = new Gtk.Box({ spacing: 8, halign: Gtk.Align.START, valign: Gtk.Align.END });
         controls.append(this.prev);
         controls.append(this.playPause);
         controls.append(this.next);
         side.append(controls);
         top.append(side);
-        this.append(top);
+        content.append(top);
 
         // seek bar
         this.seek.set_range(0, 1);
@@ -101,7 +116,7 @@ class PlayerCard extends Gtk.Box {
         this.seekRow.append(this.elapsed);
         this.seekRow.append(this.seek);
         this.seekRow.append(this.total);
-        this.append(this.seekRow);
+        content.append(this.seekRow);
 
         this.prev.connect("clicked", () => player.previous());
         this.playPause.connect("clicked", () => player.play_pause());
@@ -145,9 +160,12 @@ class PlayerCard extends Gtk.Box {
         const path = this.player.get_cover_art();
         if (path && GLib.file_test(path, GLib.FileTest.EXISTS)) {
             this.cover.set_filename(path);
+            this.backdrop.set_paintable(this.cover.get_paintable());
+            this.backdrop.set_visible(true);
             this.coverStack.set_visible_child_name("cover");
         } else {
             this.cover.set_filename(null);
+            this.backdrop.set_visible(false);
             this.coverStack.set_visible_child_name("none");
         }
     }
@@ -186,7 +204,7 @@ class PlayerCard extends Gtk.Box {
 GObject.registerClass({ GTypeName: "MediaPlayerCard" }, PlayerCard);
 
 export class MediaPlayers extends Gtk.Box {
-    private list = new Gtk.Box({ orientation: Gtk.Orientation.VERTICAL, spacing: 10 })
+    private list = new Gtk.Box({ orientation: Gtk.Orientation.VERTICAL, spacing: 8 })
     private cards = new Map<AstalMpris.Player, { card: PlayerCard, statusHandler: number }>()
 
     constructor() {

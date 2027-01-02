@@ -26,8 +26,24 @@ export interface Settings {
     monitorNumbers: boolean
     visualizer: boolean         // the spectrum island (SUPER + SHIFT + A)
     visualizerHyper: boolean    // its bars always glow (right click on it)
-    // quick settings
-    showWifi: boolean
+    // look (theme.ts)
+    accentMode: "ice" | "custom" | "wallpaper"
+    accentCustom: string        // "#rrggbb"
+    glow: "full" | "active" | "neon" | "under" | "off"
+    // quick settings: the tiles shown, in their order (QuickSettings/tiles.ts)
+    tiles: string[]
+    // notifications, in seconds, 0 = never (Notifications/notifications.ts)
+    popupTime: number           // a popup leaves the screen
+    notificationTime: number    // a notification leaves the panel
+    // clock
+    clockDate: boolean
+    nowPlaying: boolean         // the title of what is playing, next to the clock
+    // night light (nightLight.ts)
+    nightTemperature: number    // K, lower = warmer
+    nightAuto: boolean          // on and off by the clock
+    nightFrom: number           // minutes after midnight
+    nightUntil: number
+    gameAuto: boolean           // game mode starts with a Steam game (GameMode/gameMode.ts)
     // touchpad
     tapToClick: boolean
     naturalScroll: boolean
@@ -59,7 +75,19 @@ const DEFAULTS: Settings = {
     monitorNumbers: true,
     visualizer: true,
     visualizerHyper: false,
-    showWifi: true,
+    accentMode: "ice",
+    accentCustom: "#b7f3ff",
+    glow: "full",
+    tiles: ["wifi", "vpn", "bluetooth", "lights", "caffeine", "dnd", "night", "power", "screenshot", "visualizer", "game", "record"],
+    popupTime: 6,
+    notificationTime: 0,
+    clockDate: true,
+    nowPlaying: true,
+    nightTemperature: 4000,
+    nightAuto: false,
+    nightFrom: 21 * 60,
+    nightUntil: 7 * 60,
+    gameAuto: true,
     tapToClick: true,
     naturalScroll: false,
     disableWhileTyping: true,
@@ -109,6 +137,12 @@ function load(): Settings {
         for (const key of Object.keys(DEFAULTS) as Array<keyof Settings>) {
             if (typeof saved[key] === typeof DEFAULTS[key]) (settings as any)[key] = saved[key];
         }
+        if (!Array.isArray(settings.tiles)) settings.tiles = DEFAULTS.tiles;
+        // tiles that are newer than the saved list show up once
+        const known = saved.knownTiles ?? (saved.tiles ? DEFAULTS.tiles.slice(0, 10) : DEFAULTS.tiles);
+        settings.tiles = [...settings.tiles, ...DEFAULTS.tiles.filter(tile => !known.includes(tile) && !settings.tiles.includes(tile))];
+        // before the tiles could be picked, only Wi-Fi could be hidden
+        if (saved.tiles === undefined && saved.showWifi === false) settings.tiles = DEFAULTS.tiles.filter(tile => tile !== "wifi");
     } catch (err) {
         print("settings: reading", SETTINGS_FILE, "failed:", err);
     }
@@ -132,7 +166,7 @@ export function updateSettings(patch: Partial<Settings>) {
     const changed = (Object.keys(patch) as Array<keyof Settings>).filter(key => patch[key] !== current[key]);
     if (changed.length === 0) return;
     current = { ...current, ...patch };
-    writeText(SETTINGS_FILE, JSON.stringify(current, null, 2) + "\n");
+    writeText(SETTINGS_FILE, JSON.stringify({ ...current, knownTiles: DEFAULTS.tiles }, null, 2) + "\n");
 
     if (changed.some(key => TOUCHPAD_KEYS.includes(key))) applyTouchpad(changed.includes("swipe"));
     if (changed.some(key => IDLE_KEYS.includes(key))) applyIdle();
